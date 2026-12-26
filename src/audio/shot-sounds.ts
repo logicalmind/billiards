@@ -68,6 +68,14 @@ function makeSpinLoop(context: AudioContext) {
   return buffer;
 }
 
+export function spinMix(spin: number, speed: number) {
+  // Spin drives the sound; translation masks it until the ball slows. The soft
+  // ceiling keeps the simulator's strongest side spin from overpowering impacts.
+  const strength = spin / (spin + 22);
+  const presence = .28 + .72 / (1 + (speed / .15) ** 2);
+  return { gain: .038 * strength * presence, rate: .68 + .32 * strength };
+}
+
 export class ShotSounds {
   private context?: AudioContext;
   private limiter?: DynamicsCompressorNode;
@@ -101,9 +109,9 @@ export class ShotSounds {
     this.play('victory', 1);
   }
 
-  updateSpin(speed: number) {
+  updateSpin(spin: number, speed = 0) {
     const context = this.context;
-    if (!speed || !this.enabled || context?.state !== 'running') {
+    if (!spin || !this.enabled || context?.state !== 'running') {
       const voice = this.spinVoice;
       if (!voice) return;
       this.spinVoice = undefined;
@@ -122,10 +130,9 @@ export class ShotSounds {
       source.start();
       this.spinVoice = { source, gain };
     }
-    const { source, gain } = this.spinVoice;
-    const strength = Math.min(1, Math.sqrt(speed / 45));
-    gain.gain.setTargetAtTime(.003 + .029 * strength, context.currentTime, .09);
-    source.playbackRate.setTargetAtTime(.68 + .32 * strength, context.currentTime, .09);
+    const voice = this.spinVoice, mix = spinMix(spin, speed);
+    voice.gain.gain.setTargetAtTime(mix.gain, context.currentTime, .09);
+    voice.source.playbackRate.setTargetAtTime(mix.rate, context.currentTime, .09);
   }
 
   private output(context: AudioContext) {

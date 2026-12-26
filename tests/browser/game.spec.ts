@@ -52,7 +52,7 @@ function recordSoundStarts() {
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (...args) {
     const root = document.documentElement;
-    root.dataset.sounds = `${root.dataset.sounds ?? ''} ${this.buffer?.duration.toFixed(3)}`;
+    if (!this.loop) root.dataset.sounds = `${root.dataset.sounds ?? ''} ${this.buffer?.duration.toFixed(3)}`;
     start.apply(this, args);
   };
 }
@@ -92,15 +92,18 @@ test('plays distinct shot sound effects and remembers mute', async ({ page }) =>
   await expect(html).not.toHaveAttribute('data-sounds');
 });
 
-test('signals a spin-only wait and keeps the indicator visible when muted', async ({ page }) => {
+test('sounds moving spin before the spin-only wait and keeps the indicator visible when muted', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(async () => {
-    const url = '/src/rules/match.ts';
+    const url = '/src/rules/match.ts', geometryUrl = '/src/table/geometry.ts';
     const { Match }: typeof import('../../src/rules/match') = await import(url);
+    const { R }: typeof import('../../src/table/geometry') = await import(geometryUrl);
     const release = Match.prototype.release;
     Match.prototype.release = function (shot) {
       release.call(this, { ...shot, power: 0 });
-      this.cue.w.z = 10;
+      this.cue.v.x = .18;
+      this.cue.w.y = .18 / R;
+      this.cue.w.z = 16;
     };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
@@ -115,6 +118,9 @@ test('signals a spin-only wait and keeps the indicator visible when muted', asyn
   const shoot = page.getByRole('button', { name: 'Take shot' });
   const status = page.locator('#status'), indicator = status.locator('.spin-indicator'), html = page.locator('html');
   await shoot.click();
+  await expect(html).toHaveAttribute('data-spin-starts', '1');
+  await expect(status).toHaveText('Shot in progress…');
+  await expect(indicator).toBeHidden();
   await expect(status).toHaveText('Cue ball still spinning…');
   await expect(indicator).toBeVisible();
   await expect(indicator).toHaveCSS('animation-name', 'none');
