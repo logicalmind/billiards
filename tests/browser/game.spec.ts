@@ -105,7 +105,7 @@ test('sounds moving spin before the spin-only wait and keeps the indicator visib
       stage.dataset.releases = String(Number(stage.dataset.releases ?? 0) + 1);
       this.cue.v.x = .18;
       this.cue.w.y = .18 / R;
-      this.cue.w.z = 16;
+      this.cue.w.z = 28;
     };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {

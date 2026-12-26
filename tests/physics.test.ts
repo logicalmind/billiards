@@ -1,13 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { D, HALF_X, HALF_Y, HEAD, add, length, pockets, rails, scale, sub, unit, vec } from '../src/table/geometry';
+import { D, HALF_X, HALF_Y, HEAD, R, add, length, pockets, rails, scale, sub, unit, vec } from '../src/table/geometry';
 import { rack } from '../src/table/rack';
 import { energy, G, SLIDE, slip } from '../src/physics/cloth';
 import { collideBalls, collideRail } from '../src/physics/contacts';
-import { FixedClock, makeBall, Simulation, STEP, strike } from '../src/physics/simulation';
+import { clampOffset, FixedClock, makeBall, Simulation, STEP, strike } from '../src/physics/simulation';
 
 const shot = { angle: 0, power: 1, offset: vec() };
 const total = (s: Simulation) => s.balls.reduce((sum, b) => sum + energy(b), 0);
 describe('grounded pool physics', () => {
+  it('caps combined tip offset at half a ball radius', () => {
+    expect(clampOffset(vec(.3, .4))).toEqual(vec(.3, .4));
+    const offset = clampOffset(vec(.6, .8));
+    expect(offset.x).toBeCloseTo(.3);
+    expect(offset.y).toBeCloseTo(.4);
+    const cue = makeBall(0, vec());
+    strike(cue, { ...shot, offset: vec(1) });
+    expect(R * Math.abs(cue.w.z) / length(cue.v)).toBeCloseTo(1.25);
+  });
+  it('loses 10 rad/s of stationary sidespin per second without reversing', () => {
+    const sim = new Simulation([{ id: 0, p: vec() }]);
+    const cue = sim.balls[0];
+    cue.w.z = -20;
+    for (let i = 0; i < 1 / STEP; i++) sim.step();
+    expect(cue.w.z).toBeCloseTo(-10);
+    expect(cue.p).toEqual(vec());
+    for (let i = 0; i < 1.1 / STEP; i++) sim.step();
+    expect(cue.w.z).toBeCloseTo(0);
+    expect(sim.settled).toBe(true);
+  });
   it('identifies when only spin prevents the table from settling', () => {
     const sim = new Simulation([{ id: 0, p: vec() }, { id: 1, p: vec(.3) }]);
     const [cue, object] = sim.balls;

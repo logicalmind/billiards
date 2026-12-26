@@ -3,7 +3,8 @@ import type { Placement } from '../table/rack';
 import { atRest, cloth, INERTIA, REST_SPEED, REST_SPIN, spinSpeed, type Ball } from './cloth';
 import { collideBalls, collideRail, sweepCircle, sweepPocket, sweepRail } from './contacts';
 
-export const STEP = 1 / 240, OFFSET = .67;
+export const STEP = 1 / 240;
+export const OFFSET = .5; // Maximum tip contact offset, as a fraction of the ball radius.
 export type Shot = { angle: number; power: number; offset: V2 };
 export type ShotEvent = { time: number; speed?: number } & ({ kind: 'ball'; a: number; b: number } | { kind: 'rail'; ball: number } | { kind: 'pocket'; ball: number; pocket: number });
 export const clampOffset = (p: V2): V2 => length(p) > OFFSET ? scale(p, OFFSET / length(p)) : p;

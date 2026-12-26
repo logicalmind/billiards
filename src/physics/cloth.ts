@@ -1,6 +1,7 @@
 import { R, add, length, scale, vec, type V2 } from '../table/geometry';
 
-export const G = 9.81, SLIDE = .20, ROLL = .014, SPIN = 6;
+export const G = 9.81, SLIDE = .20, ROLL = .014;
+export const SPIN = 10; // rad/s², typical measured spin-down on pool cloth (Alciatore, TP B.2).
 export const INERTIA = .4 * R * R; // solid sphere, per unit mass
 export type Ball = { id: number; p: V2; v: V2; w: { x: number; y: number; z: number }; pocket?: number };
 export const REST_SPEED = .001, REST_SPIN = .08;
