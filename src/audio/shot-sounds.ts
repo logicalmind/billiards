@@ -51,19 +51,19 @@ function makeCelebration(context: AudioContext) {
 }
 
 function makeSpinLoop(context: AudioContext) {
-  const duration = .8;
+  const duration = 1.6;
   const buffer = context.createBuffer(1, Math.ceil(duration * context.sampleRate), context.sampleRate);
   const samples = buffer.getChannelData(0);
-  // Band-limit the noise into a soft cloth rub, with a slight flutter as it spins.
-  const fast = 1 - Math.exp(-2 * Math.PI * 1800 / context.sampleRate);
-  const slow = 1 - Math.exp(-2 * Math.PI * 350 / context.sampleRate);
+  // Keep the cloth rub low and smooth so long spin waits don't sound buzzy.
+  const fast = 1 - Math.exp(-2 * Math.PI * 950 / context.sampleRate);
+  const slow = 1 - Math.exp(-2 * Math.PI * 180 / context.sampleRate);
   let upper = 0, lower = 0;
   for (let i = 0; i < samples.length; i++) {
     upper += fast * (2 * Math.random() - 1 - upper);
     lower += slow * (upper - lower);
     const t = i / context.sampleRate;
     const seam = Math.min(1, t / .004, (duration - t) / .004);
-    samples[i] = (upper - lower) * (1.25 + .4 * Math.sin(10 * Math.PI * t)) * seam;
+    samples[i] = (upper - lower) * (1.25 + .1 * Math.sin(5 * Math.PI * t)) * seam;
   }
   return buffer;
 }
@@ -124,8 +124,8 @@ export class ShotSounds {
     }
     const { source, gain } = this.spinVoice;
     const strength = Math.min(1, Math.sqrt(speed / 45));
-    gain.gain.setTargetAtTime(.008 + .066 * strength, context.currentTime, .035);
-    source.playbackRate.setTargetAtTime(.6 + .55 * strength, context.currentTime, .035);
+    gain.gain.setTargetAtTime(.003 + .029 * strength, context.currentTime, .09);
+    source.playbackRate.setTargetAtTime(.68 + .32 * strength, context.currentTime, .09);
   }
 
   private output(context: AudioContext) {
