@@ -50,10 +50,30 @@ function makeCelebration(context: AudioContext) {
   return buffer;
 }
 
+function makeSpinLoop(context: AudioContext) {
+  const duration = .8;
+  const buffer = context.createBuffer(1, Math.ceil(duration * context.sampleRate), context.sampleRate);
+  const samples = buffer.getChannelData(0);
+  // Band-limit the noise into a soft cloth rub, with a slight flutter as it spins.
+  const fast = 1 - Math.exp(-2 * Math.PI * 1800 / context.sampleRate);
+  const slow = 1 - Math.exp(-2 * Math.PI * 350 / context.sampleRate);
+  let upper = 0, lower = 0;
+  for (let i = 0; i < samples.length; i++) {
+    upper += fast * (2 * Math.random() - 1 - upper);
+    lower += slow * (upper - lower);
+    const t = i / context.sampleRate;
+    const seam = Math.min(1, t / .004, (duration - t) / .004);
+    samples[i] = (upper - lower) * (1.25 + .4 * Math.sin(10 * Math.PI * t)) * seam;
+  }
+  return buffer;
+}
+
 export class ShotSounds {
   private context?: AudioContext;
   private limiter?: DynamicsCompressorNode;
   private buffers: Partial<Record<Effect, AudioBuffer>> = {};
+  private spinBuffer?: AudioBuffer;
+  private spinVoice?: { source: AudioBufferSourceNode; gain: GainNode };
   private voices = 0;
   enabled = true;
 
@@ -81,6 +101,43 @@ export class ShotSounds {
     this.play('victory', 1);
   }
 
+  updateSpin(speed: number) {
+    const context = this.context;
+    if (!speed || !this.enabled || context?.state !== 'running') {
+      const voice = this.spinVoice;
+      if (!voice) return;
+      this.spinVoice = undefined;
+      const now = voice.source.context.currentTime;
+      voice.gain.gain.setTargetAtTime(0, now, .012);
+      voice.source.stop(now + .06);
+      return;
+    }
+    if (!this.spinVoice) {
+      const source = context.createBufferSource(), gain = context.createGain();
+      source.buffer = this.spinBuffer ??= makeSpinLoop(context);
+      source.loop = true;
+      gain.gain.value = 0;
+      source.connect(gain).connect(this.output(context));
+      source.onended = () => { source.disconnect(); gain.disconnect(); };
+      source.start();
+      this.spinVoice = { source, gain };
+    }
+    const { source, gain } = this.spinVoice;
+    const strength = Math.min(1, Math.sqrt(speed / 45));
+    gain.gain.setTargetAtTime(.008 + .066 * strength, context.currentTime, .035);
+    source.playbackRate.setTargetAtTime(.6 + .55 * strength, context.currentTime, .035);
+  }
+
+  private output(context: AudioContext) {
+    if (!this.limiter) {
+      this.limiter = context.createDynamicsCompressor();
+      this.limiter.threshold.value = -15;
+      this.limiter.attack.value = .001;
+      this.limiter.connect(context.destination);
+    }
+    return this.limiter;
+  }
+
   private play(effect: Effect, strength: number) {
     const context = this.context;
     // Bound overlapping clicks on a full-power break and leave headroom in the mix.
@@ -89,13 +146,7 @@ export class ShotSounds {
     source.buffer = this.buffers[effect] ??= effect === 'victory' ? makeCelebration(context) : makeImpact(context, effect);
     if (effect !== 'victory') source.playbackRate.value = .94 + Math.random() * .12;
     gain.gain.value = .12 * Math.min(1, strength) ** .65;
-    if (!this.limiter) {
-      this.limiter = context.createDynamicsCompressor();
-      this.limiter.threshold.value = -15;
-      this.limiter.attack.value = .001;
-      this.limiter.connect(context.destination);
-    }
-    source.connect(gain).connect(this.limiter);
+    source.connect(gain).connect(this.output(context));
     source.onended = () => { this.voices--; source.disconnect(); gain.disconnect(); };
     source.start();
     this.voices++;

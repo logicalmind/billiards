@@ -3,6 +3,9 @@ import { R, add, length, scale, vec, type V2 } from '../table/geometry';
 export const G = 9.81, SLIDE = .20, ROLL = .014, SPIN = 6;
 export const INERTIA = .4 * R * R; // solid sphere, per unit mass
 export type Ball = { id: number; p: V2; v: V2; w: { x: number; y: number; z: number }; pocket?: number };
+export const REST_SPEED = .001, REST_SPIN = .08;
+export const spinSpeed = (b: Ball) => Math.hypot(b.w.x, b.w.y, b.w.z);
+export const atRest = (b: Ball) => length(b.v) < REST_SPEED && spinSpeed(b) < REST_SPIN;
 export const slip = (b: Ball) => add(b.v, vec(-R * b.w.y, R * b.w.x));
 export function cloth(b: Ball, dt: number) {
   const u = slip(b), speed = length(u);

@@ -8,6 +8,22 @@ import { FixedClock, makeBall, Simulation, STEP, strike } from '../src/physics/s
 const shot = { angle: 0, power: 1, offset: vec() };
 const total = (s: Simulation) => s.balls.reduce((sum, b) => sum + energy(b), 0);
 describe('grounded pool physics', () => {
+  it('identifies when only spin prevents the table from settling', () => {
+    const sim = new Simulation([{ id: 0, p: vec() }, { id: 1, p: vec(.3) }]);
+    const [cue, object] = sim.balls;
+    cue.w.z = -6;
+    object.v = vec(.2);
+    expect(sim.spinWait).toBeUndefined();
+    object.v = vec();
+    expect(sim.spinWait).toEqual({ cue: true, speed: 6 });
+    expect(sim.settled).toBe(false);
+    cue.pocket = 0;
+    object.w.z = 2;
+    expect(sim.spinWait).toEqual({ cue: false, speed: 2 });
+    object.w.z = .04;
+    expect(sim.spinWait).toBeUndefined();
+    expect(sim.settled).toBe(true);
+  });
   it('transfers nearly all head-on speed between equal balls', () => {
     const a = makeBall(0, vec()), b = makeBall(1, vec(D));
     a.v = vec(2); expect(collideBalls(a, b)).toBe(2);

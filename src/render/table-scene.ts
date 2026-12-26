@@ -3,13 +3,12 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { D, HEAD, FOOT, HALF_X, HALF_Y, R, add, dot, length, pockets, rails, scale, sub, unit, vec, type V2 } from '../table/geometry';
 import { MAX_PREVIEW_IMPACTS, objectDirection, traceAim, traceAimPath, traceShotInteractions, type AimSegment } from '../physics/aim-guide';
-import type { Ball } from '../physics/cloth';
+import { atRest, type Ball } from '../physics/cloth';
 import type { Shot } from '../physics/simulation';
 import { ballMaterial, materials, numberTexture } from './materials';
 
 const wx = HALF_X + .152, wy = HALF_Y + .149;
 const guideZ = 2 * R + .002; // Draw the aiming overlays above the cushions and pocket lips.
-const atRest = (b: Ball) => length(b.v) < .001 && Math.hypot(b.w.x, b.w.y, b.w.z) < .08; // Same thresholds the sim's `settled` getter uses.
 type Guides = { length: number; collision: boolean; ricochet: boolean; allCollisions: boolean };
 function pathDots(segments: AimSegment[], spacing = .018) {
   const dots: V2[] = [];

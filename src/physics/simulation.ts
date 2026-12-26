@@ -1,6 +1,6 @@
 import { D, R, add, length, pockets, rails, scale, sub, vec, type V2 } from '../table/geometry';
 import type { Placement } from '../table/rack';
-import { cloth, INERTIA, type Ball } from './cloth';
+import { atRest, cloth, INERTIA, REST_SPEED, REST_SPIN, spinSpeed, type Ball } from './cloth';
 import { collideBalls, collideRail, sweepCircle, sweepPocket, sweepRail } from './contacts';
 
 export const STEP = 1 / 240, OFFSET = .67;
@@ -22,7 +22,20 @@ export class Simulation {
   time = 0;
   events: ShotEvent[] = [];
   constructor(layout: Placement[]) { this.balls = layout.map(({ id, p }) => makeBall(id, p)).sort((a, b) => a.id - b.id); }
-  get settled() { return this.balls.every(b => b.pocket !== undefined || (length(b.v) < .001 && Math.hypot(b.w.x, b.w.y, b.w.z) < .08)); }
+  get settled() { return this.balls.every(b => b.pocket !== undefined || atRest(b)); }
+  get spinWait() {
+    let speed = 0, cue = false;
+    for (const ball of this.balls) {
+      if (ball.pocket !== undefined) continue;
+      if (length(ball.v) >= REST_SPEED) return undefined;
+      const spin = spinSpeed(ball);
+      if (spin >= REST_SPIN) {
+        speed = Math.max(speed, spin);
+        cue ||= ball.id === 0;
+      }
+    }
+    return speed ? { speed, cue } : undefined;
+  }
   put(id: number, p: V2) {
     const i = this.balls.findIndex(b => b.id === id);
     if (i >= 0) this.balls[i] = makeBall(id, p);

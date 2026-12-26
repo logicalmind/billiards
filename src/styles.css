@@ -27,7 +27,14 @@
 }
 [data-full-width] .console header { grid-column: 1 / -1; }
 .table-footer { --shot-width: 18.5rem; display: grid; grid-template: 'shot shot' 'status rack' / minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 13px 17px; }
-#status { grid-area: status; font-size: .82rem; color: #d5d6c7; }
+#status { grid-area: status; display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: #d5d6c7; }
+#status[data-spin-wait] { color: var(--gold); }
+.spin-indicator { display: none; flex: none; inline-size: 1.1rem; block-size: 1.1rem; }
+[data-spin-wait] .spin-indicator { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-spin-wait] .spin-indicator { animation: ball-spin 1.35s linear infinite; }
+}
+@keyframes ball-spin { to { transform: rotate(1turn); } }
 .shot-action { grid-area: shot; justify-self: center; inline-size: min(100%, var(--shot-width)); }
 .shot-row { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem; gap: .5rem; }
 .aim-arrow {

@@ -92,6 +92,47 @@ test('plays distinct shot sound effects and remembers mute', async ({ page }) =>
   await expect(html).not.toHaveAttribute('data-sounds');
 });
 
+test('signals a spin-only wait and keeps the indicator visible when muted', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(async () => {
+    const url = '/src/rules/match.ts';
+    const { Match }: typeof import('../../src/rules/match') = await import(url);
+    const release = Match.prototype.release;
+    Match.prototype.release = function (shot) {
+      release.call(this, { ...shot, power: 0 });
+      this.cue.w.z = 10;
+    };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.loop) {
+        const root = document.documentElement;
+        root.dataset.spinStarts = String(Number(root.dataset.spinStarts ?? 0) + 1);
+        this.addEventListener('ended', () => { root.dataset.spinEnded = 'true'; }, { once: true });
+      }
+      start.apply(this, args);
+    };
+  });
+  const shoot = page.getByRole('button', { name: 'Take shot' });
+  const status = page.locator('#status'), indicator = status.locator('.spin-indicator'), html = page.locator('html');
+  await shoot.click();
+  await expect(status).toHaveText('Cue ball still spinning…');
+  await expect(indicator).toBeVisible();
+  await expect(indicator).toHaveCSS('animation-name', 'none');
+  await expect(shoot).toBeDisabled();
+  await expect(html).toHaveAttribute('data-spin-starts', '1');
+  await expect(shoot).toBeEnabled();
+  await expect(indicator).toBeHidden();
+  await expect(html).toHaveAttribute('data-spin-ended', 'true');
+
+  await page.getByRole('checkbox', { name: 'Sound effects' }).uncheck();
+  await shoot.click();
+  await expect(status).toHaveText('Cue ball still spinning…');
+  await expect(indicator).toBeVisible();
+  await expect(shoot).toBeEnabled();
+  await expect(indicator).toBeHidden();
+  await expect(html).toHaveAttribute('data-spin-starts', '1');
+});
+
 test('centers Take shot and Place cue ball between their arrow buttons', async ({ page }) => {
   const footer = page.locator('.table-footer');
   const canvas = page.locator('#stage canvas');
