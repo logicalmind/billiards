@@ -54,31 +54,28 @@ function makeSpinLoop(context: AudioContext) {
   const rate = context.sampleRate;
   const buffer = context.createBuffer(1, Math.ceil(2.3 * rate), rate);
   const samples = buffer.getChannelData(0);
-  // Short, irregular flecks of friction instead of a pulsing wash of noise.
-  // Wrap grains across the buffer boundary so the loop has no audible reset.
-  const fast = 1 - Math.exp(-2 * Math.PI * 3300 / rate);
-  const slow = 1 - Math.exp(-2 * Math.PI * 900 / rate);
-  for (let start = 0; start < samples.length; start += Math.ceil(rate * (.004 + .012 * Math.random()))) {
-    const weight = .6 + .6 * Math.random();
-    const decay = .0007 + .0008 * Math.random();
-    let upper = 0, lower = 0;
-    for (let i = 0; i < .007 * rate; i++) {
-      upper += fast * (2 * Math.random() - 1 - upper);
-      lower += slow * (upper - lower);
-      const age = i / rate;
-      const envelope = Math.min(1, age / .0003, (.007 - age) / .001) * Math.exp(-age / decay);
-      samples[(start + i) % samples.length] += weight * (upper - lower) * envelope;
-    }
+  // A continuous band-limited hiss, without ticks, pulses, or changes in pitch.
+  const highPass = 1 - Math.exp(-2 * Math.PI * 480 / rate);
+  const lowPass = 1 - Math.exp(-2 * Math.PI * 2200 / rate);
+  for (let i = 0; i < samples.length; i++) samples[i] = 2 * Math.random() - 1;
+  let rumble = 0, band = 0, hiss = 0;
+  // Warm the filter with the end of the raw loop so it wraps without a click.
+  for (let i = -Math.ceil(.04 * rate); i < samples.length; i++) {
+    const noise = samples[i < 0 ? samples.length + i : i];
+    rumble += highPass * (noise - rumble);
+    band += lowPass * (noise - rumble - band);
+    hiss += lowPass * (band - hiss);
+    if (i >= 0) samples[i] = .9 * hiss;
   }
   return buffer;
 }
 
-export function spinMix(spin: number, speed: number) {
+export function spinGain(spin: number, speed: number) {
   // Spin drives the sound; translation masks it until the ball slows. The soft
   // ceiling keeps the simulator's strongest side spin from overpowering impacts.
   const strength = spin / (spin + 22);
   const presence = .28 + .72 / (1 + (speed / .15) ** 2);
-  return { gain: .038 * strength * presence, rate: .68 + .32 * strength };
+  return .038 * strength * presence;
 }
 
 export class ShotSounds {
@@ -135,9 +132,7 @@ export class ShotSounds {
       source.start();
       this.spinVoice = { source, gain };
     }
-    const voice = this.spinVoice, mix = spinMix(spin, speed);
-    voice.gain.gain.setTargetAtTime(mix.gain, context.currentTime, .09);
-    voice.source.playbackRate.setTargetAtTime(mix.rate, context.currentTime, .09);
+    this.spinVoice.gain.gain.setTargetAtTime(spinGain(spin, speed), context.currentTime, .09);
   }
 
   private output(context: AudioContext) {

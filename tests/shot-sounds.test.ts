@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { spinMix } from '../src/audio/shot-sounds';
+import { spinGain } from '../src/audio/shot-sounds';
 import { spinFriction } from '../src/physics/cloth';
 import { makeBall } from '../src/physics/simulation';
 import { R, vec } from '../src/table/geometry';
@@ -17,11 +17,10 @@ it('tracks side spin and sliding draw, but ignores clean rolling', () => {
 });
 
 it('gives spinning balls more presence as they slow without sounding a stopped ball', () => {
-  const rolling = spinMix(16, .7), slowing = spinMix(16, .15), stopped = spinMix(16, 0);
-  expect(rolling.gain).toBeGreaterThan(0);
-  expect(slowing.gain).toBeGreaterThan(rolling.gain);
-  expect(stopped.gain).toBeGreaterThan(slowing.gain);
-  expect(spinMix(8, 0).gain).toBeLessThan(stopped.gain);
-  expect(spinMix(8, 0).rate).toBeLessThan(stopped.rate);
-  expect(spinMix(0, 0).gain).toBe(0);
+  const rolling = spinGain(16, .7), slowing = spinGain(16, .15), stopped = spinGain(16, 0);
+  expect(rolling).toBeGreaterThan(0);
+  expect(slowing).toBeGreaterThan(rolling);
+  expect(stopped).toBeGreaterThan(slowing);
+  expect(spinGain(8, 0)).toBeLessThan(stopped);
+  expect(spinGain(0, 0)).toBe(0);
 });
