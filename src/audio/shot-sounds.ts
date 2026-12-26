@@ -1,6 +1,7 @@
 import type { ShotEvent } from '../physics/simulation';
 
-type Effect = 'cue' | ShotEvent['kind'];
+type Impact = 'cue' | ShotEvent['kind'];
+type Effect = Impact | 'victory';
 
 // Duration, transient noise, and damped resonances (Hz, weight, decay in seconds).
 const impacts = {
@@ -10,7 +11,7 @@ const impacts = {
   pocket: { duration: .098, noise: .24, modes: [[270, .58, .012], [930, .28, .005]] },
 };
 
-function makeImpact(context: AudioContext, effect: Effect) {
+function makeImpact(context: AudioContext, effect: Impact) {
   const { duration, noise, modes } = impacts[effect];
   const buffer = context.createBuffer(1, Math.ceil(duration * context.sampleRate), context.sampleRate);
   const samples = buffer.getChannelData(0);
@@ -22,6 +23,29 @@ function makeImpact(context: AudioContext, effect: Effect) {
     const drop = t - .024;
     if (effect === 'pocket' && drop > 0) signal += .39 * Math.sin(2 * Math.PI * 160 * drop) * Math.exp(-drop / .013);
     samples[i] = Math.min(1, t / .00018, (duration - t) / .003) * signal;
+  }
+  return buffer;
+}
+
+function makeCelebration(context: AudioContext) {
+  const duration = .56;
+  const buffer = context.createBuffer(1, Math.ceil(duration * context.sampleRate), context.sampleRate);
+  const samples = buffer.getChannelData(0);
+  // A confetti pop followed by a spray of increasingly soft crackles.
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / context.sampleRate;
+    const pop = .65 * Math.sin(2 * Math.PI * (165 * t + 2.8 * (1 - Math.exp(-t / .009)))) * Math.exp(-t / .022);
+    const fizz = (2 * Math.random() - 1) * (.5 * Math.exp(-t / .024) + .09 * Math.exp(-t / .17));
+    samples[i] = (pop + fizz) * Math.min(1, t / .001, (duration - t) / .035);
+  }
+  let t = .045;
+  while (t < .46) {
+    const start = Math.floor(t * context.sampleRate), weight = .32 * Math.exp(-t / .25);
+    for (let i = 0; i < .016 * context.sampleRate; i++) {
+      const age = i / context.sampleRate;
+      samples[start + i] += (2 * Math.random() - 1) * weight * Math.exp(-age / .0028) * Math.min(1, age / .0007);
+    }
+    t += .012 + Math.random() * .029;
   }
   return buffer;
 }
@@ -53,13 +77,17 @@ export class ShotSounds {
     this.play(kind, strength);
   }
 
+  celebrate() {
+    this.play('victory', 1);
+  }
+
   private play(effect: Effect, strength: number) {
     const context = this.context;
     // Bound overlapping clicks on a full-power break and leave headroom in the mix.
     if (!this.enabled || context?.state !== 'running' || this.voices >= 24) return;
     const source = context.createBufferSource(), gain = context.createGain();
-    source.buffer = this.buffers[effect] ??= makeImpact(context, effect);
-    source.playbackRate.value = .94 + Math.random() * .12;
+    source.buffer = this.buffers[effect] ??= effect === 'victory' ? makeCelebration(context) : makeImpact(context, effect);
+    if (effect !== 'victory') source.playbackRate.value = .94 + Math.random() * .12;
     gain.gain.value = .12 * Math.min(1, strength) ** .65;
     if (!this.limiter) {
       this.limiter = context.createDynamicsCompressor();

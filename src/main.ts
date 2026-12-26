@@ -209,6 +209,7 @@ function shotEnded() {
   if (match.phase === 'over') {
     el('victory-title').textContent = match.winner === undefined ? 'You Win!' : `Player ${match.winner + 1} Wins!`;
     victory.showModal();
+    sounds.celebrate();
   }
 }
 let last: number | undefined, alpha = 1;

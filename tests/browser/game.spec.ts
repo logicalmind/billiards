@@ -48,15 +48,17 @@ test('plays a break in both match modes and takes a free-play shot', async ({ pa
   await expect(page.locator('#status')).toHaveText('Practice at your own pace.');
 });
 
+function recordSoundStarts() {
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    const root = document.documentElement;
+    root.dataset.sounds = `${root.dataset.sounds ?? ''} ${this.buffer?.duration.toFixed(3)}`;
+    start.apply(this, args);
+  };
+}
+
 test('plays distinct shot sound effects and remembers mute', async ({ page }) => {
-  await page.addInitScript(() => {
-    const start = AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start = function (...args) {
-      const root = document.documentElement;
-      root.dataset.sounds = `${root.dataset.sounds ?? ''} ${this.buffer?.duration.toFixed(3)}`;
-      start.apply(this, args);
-    };
-  });
+  await page.addInitScript(recordSoundStarts);
   await page.reload();
   await page.evaluate(async () => {
     const url = '/src/rules/match.ts';
@@ -147,6 +149,9 @@ for (const [mode, title, action] of [
   ['eight', 'Player 2 Wins!', 'Escape'],
   ['nine', 'Player 1 Wins!', 'Re-rack'],
 ] as const) test(`shows and dismisses the ${mode} victory banner`, async ({ page }) => {
+  await page.evaluate(recordSoundStarts);
+  const muted = mode === 'eight';
+  if (muted) await page.getByRole('checkbox', { name: 'Sound effects' }).uncheck();
   await page.evaluate(async () => {
     const matchUrl = '/src/rules/match.ts', sceneUrl = '/src/render/table-scene.ts';
     const { Match }: typeof import('../../src/rules/match') = await import(matchUrl);
@@ -181,10 +186,14 @@ for (const [mode, title, action] of [
   const stage = page.locator('#stage'), canvas = stage.locator('canvas');
   const banner = page.getByRole('dialog', { name: title });
   await expect(banner).toBeVisible();
+  const html = page.locator('html');
+  if (muted) await expect(html).not.toHaveAttribute('data-sounds');
+  else await expect(html).toHaveAttribute('data-sounds', ' 0.042 0.560');
   await expect(canvas).toHaveAttribute('data-table-balls', '0');
   if (action === 'Escape') await page.keyboard.press('Escape');
   else await banner.getByRole('button', { name: action }).click();
   await expect(banner).toBeHidden();
+  if (!muted) await expect(html).toHaveAttribute('data-sounds', ' 0.042 0.560');
   if (action === 'Re-rack') {
     await expect(stage).toHaveAttribute('data-phase', 'place');
     await expect(canvas).toHaveAttribute('data-table-balls', '0,1,2,3,4,5,6,7,8,9');
