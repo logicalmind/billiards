@@ -60,6 +60,30 @@ it('groups scoring runs in drop order and counts every ball in a combo', () => {
     [true, [5, 1, 3]], [true, [4]], [false, [2]],
   ]);
 });
+it('skips residual spin without moving balls or bypassing foul and turn rules', () => {
+  const match = new Match('nine', 2);
+  expect(match.skipSpin()).toBe(false);
+  expect(match.place(match.suggest()!)).toBe(true);
+  expect(match.prepare()).toBe(true);
+  match.release({ angle: 0, power: 0, offset: vec() });
+  const object = match.sim.balls[2];
+  match.cue.w.z = 20;
+  object.w.z = -4;
+  object.v = vec(.1);
+  match.sim.events.push(hit(2));
+  expect(match.skipSpin()).toBe(false);
+  expect(match.phase).toBe('moving');
+  expect(match.cue.w.z).toBe(20);
+  object.v = vec();
+  const positions = match.sim.balls.map(ball => ball.p);
+  expect(match.skipSpin()).toBe(true);
+  expect(match.sim.balls.map(ball => ball.p)).toEqual(positions);
+  expect(match.sim.settled).toBe(true);
+  expect(match.message).toContain('Wrong ball first');
+  expect(match.player).toBe(1);
+  expect(match.phase).toBe('place');
+  expect(match.skipSpin()).toBe(false);
+});
 it('ends free play only when all object balls are sunk, even with a final scratch', () => {
   const match = new Match('free', 2);
   finishShot(match, ...match.situation.onTable.filter(id => id !== 15).map(drop));

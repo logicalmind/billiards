@@ -101,6 +101,8 @@ test('sounds moving spin before the spin-only wait and keeps the indicator visib
     const release = Match.prototype.release;
     Match.prototype.release = function (shot) {
       release.call(this, { ...shot, power: 0 });
+      const stage = document.querySelector<HTMLElement>('#stage')!;
+      stage.dataset.releases = String(Number(stage.dataset.releases ?? 0) + 1);
       this.cue.v.x = .18;
       this.cue.w.y = .18 / R;
       this.cue.w.z = 16;
@@ -116,12 +118,15 @@ test('sounds moving spin before the spin-only wait and keeps the indicator visib
     };
   });
   const shoot = page.getByRole('button', { name: 'Take shot' });
+  const stopSpin = page.getByRole('button', { name: 'Stop spin' });
   const status = page.locator('#status'), indicator = status.locator('.spin-indicator'), html = page.locator('html');
   await shoot.click();
   await expect(html).toHaveAttribute('data-spin-starts', '1');
   await expect(status).toHaveText('Shot in progress…');
   await expect(indicator).toBeHidden();
+  await expect(stopSpin).toBeHidden();
   await expect(status).toHaveText('Cue ball still spinning…');
+  await expect(stopSpin).toBeVisible();
   await expect(indicator).toBeVisible();
   await expect(indicator).toHaveCSS('animation-name', 'none');
   await expect(shoot).toBeDisabled();
@@ -134,8 +139,13 @@ test('sounds moving spin before the spin-only wait and keeps the indicator visib
   await shoot.click();
   await expect(status).toHaveText('Cue ball still spinning…');
   await expect(indicator).toBeVisible();
+  await stopSpin.press('Enter');
   await expect(shoot).toBeEnabled();
+  await expect(shoot).toBeFocused();
   await expect(indicator).toBeHidden();
+  await expect(stopSpin).toBeHidden();
+  await expect(page.locator('#stage')).toHaveAttribute('data-phase', 'aim');
+  await expect(page.locator('#stage')).toHaveAttribute('data-releases', '2');
   await expect(html).toHaveAttribute('data-spin-starts', '1');
 });
 

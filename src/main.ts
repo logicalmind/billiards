@@ -18,7 +18,8 @@ app.innerHTML = `
 <section class="table-panel" aria-label="Billiards table"><header class="table-header"><div><p class="eyebrow" id="table-label">TABLE 01</p><h2 id="match-title">Free play</h2></div><div class="table-header-tools"><div class="tag" id="target"></div><label class="width-toggle" for="full-width"><input type="checkbox" id="full-width"> Full width</label></div></header>
 <div class="table-stage" id="stage"><p id="graphics-error" hidden role="alert">This table needs WebGL 2. Try a current browser with hardware acceleration enabled.</p></div>
 <footer class="table-footer">
-<p role="status" id="status"><svg class="spin-indicator" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1.8 7.1M20 4v6h-6"/></svg><span id="status-text"></span></p>
+<div class="shot-status"><p role="status" id="status"><svg class="spin-indicator" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1.8 7.1M20 4v6h-6"/></svg><span id="status-text"></span></p>
+<button type="button" id="stop-spin" hidden>Stop spin</button></div>
 <div class="shot-action"><div class="shot-row">
 <button type="button" class="aim-arrow" id="left" aria-label="Aim left">←</button>
 <button id="shoot" class="shoot" type="button"><span>Take shot</span><span aria-hidden="true">↗</span></button>
@@ -68,12 +69,14 @@ const spin = spinControl(el('face'), side, height, button('center-tip'), p => { 
 const clock = new FixedClock();
 let previous = new Map(match.sim.balls.map(b => [b.id, b.p]));
 let pending: Shot | undefined, strokeTime = 0;
-const status = el('status'), statusText = el('status-text');
+const status = el('status'), statusText = el('status-text'), stopSpin = button('stop-spin');
 function syncShotStatus(spinning?: 'cue' | 'object') {
   const message = spinning === 'cue' ? 'Cue ball still spinning…' : spinning === 'object' ? 'Waiting for spin to stop…'
     : match.phase === 'stroke' || match.phase === 'moving' ? 'Shot in progress…' : match.message;
   if (statusText.textContent !== message) statusText.textContent = message;
-  status.toggleAttribute('data-spin-wait', spinning !== undefined);
+  const waiting = spinning !== undefined;
+  status.toggleAttribute('data-spin-wait', waiting);
+  stopSpin.toggleAttribute('hidden', !waiting);
 }
 function sync() {
   const place = match.phase === 'place', aim = match.phase === 'aim', moving = match.phase === 'stroke' || match.phase === 'moving';
@@ -221,7 +224,10 @@ if (scene) {
     if (match.phase === 'place') { placement = boundPlacement(point); sync(); }
   }, { enabled: () => match.phase === 'place' || match.phase === 'aim', start: () => { beforeDrag = placement; beforeAim = angle; }, cancel: () => { placement = beforeDrag; angle = beforeAim; sync(); } });
 }
+stopSpin.addEventListener('click', () => { if (match.skipSpin()) shotEnded(); });
 function shotEnded() {
+  const moveFocus = document.activeElement === stopSpin;
+  sounds.updateSpin(0);
   if (match.phase === 'place') placement = match.suggest() ?? vec();
   else if (match.phase === 'aim') angle = autoAim(match, angle);
   sync(); syncPocketHistory();
@@ -229,6 +235,8 @@ function shotEnded() {
     el('victory-title').textContent = match.winner === undefined ? 'You Win!' : `Player ${match.winner + 1} Wins!`;
     victory.showModal();
     sounds.celebrate();
+  } else if (moveFocus) {
+    (shoot.disabled ? button('rack') : shoot).focus();
   }
 }
 let last: number | undefined, alpha = 1;

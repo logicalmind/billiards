@@ -27,8 +27,20 @@
 }
 [data-full-width] .console header { grid-column: 1 / -1; }
 .table-footer { --shot-width: 18.5rem; display: grid; grid-template: 'shot shot' 'status rack' / minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 13px 17px; }
-#status { grid-area: status; display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: #d5d6c7; }
+.shot-status { grid-area: status; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem; }
+#status { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: #d5d6c7; }
 #status[data-spin-wait] { color: var(--gold); }
+#stop-spin {
+  min-block-size: 44px;
+  padding-inline: .65rem;
+  border: 1px solid #93774e;
+  border-radius: 7px;
+  background: #373026;
+  color: #ffdf9f;
+  font-size: .78rem;
+  font-weight: 700;
+}
+#stop-spin:hover { background: #4a3d2c; border-color: var(--gold); }
 .spin-indicator { display: none; flex: none; inline-size: 1.1rem; block-size: 1.1rem; }
 [data-spin-wait] .spin-indicator { display: block; }
 @media (prefers-reduced-motion: no-preference) {

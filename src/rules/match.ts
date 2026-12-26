@@ -105,7 +105,18 @@ export class Match {
   tick() {
     if (this.phase !== 'moving') return false;
     this.sim.step();
-    if (!this.sim.settled) return false;
+    return this.sim.settled && this.finishShot();
+  }
+  skipSpin() {
+    if (this.phase !== 'moving' || !this.sim.spinWait) return false;
+    for (const ball of this.sim.balls) {
+      if (ball.pocket !== undefined) continue;
+      ball.v = vec();
+      ball.w = { x: 0, y: 0, z: 0 };
+    }
+    return this.finishShot();
+  }
+  private finishShot() {
     const before = this.before!, summary = summarize(this.sim.events);
     const result = resolveShot(before, summary);
     const shooter = before.player, pocketed = summary.made.filter(ball => ball !== 0);

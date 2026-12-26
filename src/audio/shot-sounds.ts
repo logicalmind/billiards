@@ -51,19 +51,24 @@ function makeCelebration(context: AudioContext) {
 }
 
 function makeSpinLoop(context: AudioContext) {
-  const duration = 1.6;
-  const buffer = context.createBuffer(1, Math.ceil(duration * context.sampleRate), context.sampleRate);
+  const rate = context.sampleRate;
+  const buffer = context.createBuffer(1, Math.ceil(2.3 * rate), rate);
   const samples = buffer.getChannelData(0);
-  // Keep the cloth rub low and smooth so long spin waits don't sound buzzy.
-  const fast = 1 - Math.exp(-2 * Math.PI * 950 / context.sampleRate);
-  const slow = 1 - Math.exp(-2 * Math.PI * 180 / context.sampleRate);
-  let upper = 0, lower = 0;
-  for (let i = 0; i < samples.length; i++) {
-    upper += fast * (2 * Math.random() - 1 - upper);
-    lower += slow * (upper - lower);
-    const t = i / context.sampleRate;
-    const seam = Math.min(1, t / .004, (duration - t) / .004);
-    samples[i] = (upper - lower) * (1.25 + .1 * Math.sin(5 * Math.PI * t)) * seam;
+  // Short, irregular flecks of friction instead of a pulsing wash of noise.
+  // Wrap grains across the buffer boundary so the loop has no audible reset.
+  const fast = 1 - Math.exp(-2 * Math.PI * 3300 / rate);
+  const slow = 1 - Math.exp(-2 * Math.PI * 900 / rate);
+  for (let start = 0; start < samples.length; start += Math.ceil(rate * (.004 + .012 * Math.random()))) {
+    const weight = .6 + .6 * Math.random();
+    const decay = .0007 + .0008 * Math.random();
+    let upper = 0, lower = 0;
+    for (let i = 0; i < .007 * rate; i++) {
+      upper += fast * (2 * Math.random() - 1 - upper);
+      lower += slow * (upper - lower);
+      const age = i / rate;
+      const envelope = Math.min(1, age / .0003, (.007 - age) / .001) * Math.exp(-age / decay);
+      samples[(start + i) % samples.length] += weight * (upper - lower) * envelope;
+    }
   }
   return buffer;
 }
