@@ -18,7 +18,11 @@ app.innerHTML = `
 <div class="table-stage" id="stage"><p id="graphics-error" hidden role="alert">This table needs WebGL 2. Try a current browser with hardware acceleration enabled.</p></div>
 <footer class="table-footer">
 <p role="status" id="status"></p>
-<div class="shot-action"><button id="shoot" class="shoot" type="button"><span>Take shot</span><span aria-hidden="true">↗</span></button>
+<div class="shot-action"><div class="shot-row">
+<button type="button" class="aim-arrow" id="left" aria-label="Aim left">←</button>
+<button id="shoot" class="shoot" type="button"><span>Take shot</span><span aria-hidden="true">↗</span></button>
+<button type="button" class="aim-arrow" id="right" aria-label="Aim right">→</button>
+</div><div id="place-arrows" hidden><button type="button" class="aim-arrow" id="up" aria-label="Move cue ball up">↑</button><button type="button" class="aim-arrow" id="down" aria-label="Move cue ball down">↓</button></div>
 <p class="hint" id="hint">Click, tap, or drag on the table to aim.</p></div>
 <button id="rack" class="rack-button" type="button"><span aria-hidden="true">↻</span> New rack</button></footer>
 <div class="pocket-history"><div class="pocket-history-header"><h3 id="pocket-title">Balls sunk</h3><p id="streaks" class="streaks" role="status"></p></div>
@@ -27,8 +31,7 @@ app.innerHTML = `
 <div class="control-block power-block"><div class="row"><label for="power">Power</label><output id="power-value" for="power">55%</output></div><input id="power" type="range" min="3" max="100" value="55"><div class="scale-labels"><span>SOFT</span><span>BREAK</span></div></div>
 <div class="control-block"><div class="row"><span>Tip position</span><button id="center-tip" class="quiet" type="button">Center</button></div>
 <div class="tip-layout"><div class="face" id="face" aria-hidden="true"><i class="face-grid"></i><i class="tip-dot"></i></div><div class="spin-ranges"><label for="side">Side spin</label><input type="range" min="-100" max="100" value="0" id="side"><label for="height">Follow / draw</label><input type="range" min="-100" max="100" value="0" id="height"></div></div></div>
-<div class="control-block aim-block"><div class="row"><span id="fine-label">Fine aim</span><div class="nudges"><button type="button" id="left" aria-label="Aim left">←</button><button type="button" id="right" aria-label="Aim right">→</button></div></div>
-<div id="place-arrows" hidden><button type="button" id="up" aria-label="Move cue ball up">↑</button><button type="button" id="down" aria-label="Move cue ball down">↓</button></div>
+<div class="control-block aim-block"><p class="row">Aim guides</p>
 <label class="guide-toggle" for="guide"><input type="checkbox" id="guide" checked> Show aim guide</label>
 <div class="row"><label for="guide-length">Aim line length</label><output id="guide-length-value" for="guide-length">55 cm</output></div>
 <input id="guide-length" type="range" min="10" max="300" step="5" value="55">
@@ -80,7 +83,7 @@ function sync() {
   button('rack').disabled = !scene || moving;
   for (const id of ['left','right','up','down']) button(id).disabled = !scene || !(aim || place);
   button('left').ariaLabel = place ? 'Move cue ball left' : 'Aim left'; button('right').ariaLabel = place ? 'Move cue ball right' : 'Aim right';
-  el('place-arrows').hidden = !place; el('fine-label').textContent = place ? 'Move cue ball' : 'Fine aim';
+  el('place-arrows').hidden = !place;
 }
 function syncPocketHistory() {
   const list = el('pocket-list'), solo = match.mode === 'free';

@@ -92,21 +92,32 @@ test('plays distinct shot sound effects and remembers mute', async ({ page }) =>
   await expect(html).not.toHaveAttribute('data-sounds');
 });
 
-test('centers the shot and placement action below the table with New rack', async ({ page }) => {
+test('centers Take shot and Place cue ball between their arrow buttons', async ({ page }) => {
   const footer = page.locator('.table-footer');
   const canvas = page.locator('#stage canvas');
   const rack = footer.getByRole('button', { name: 'New rack' });
-  const checkPosition = async (name: string) => {
+  const checkPosition = async (name: string, arrowLabel: string) => {
     const action = footer.getByRole('button', { name });
+    const left = page.getByRole('button', { name: `${arrowLabel} left` });
+    const right = page.getByRole('button', { name: `${arrowLabel} right` });
     await expect(action).toBeVisible();
-    const [table, button, rackButton] = await Promise.all([canvas.boundingBox(), action.boundingBox(), rack.boundingBox()]);
+    const [table, button, rackButton, leftArrow, rightArrow] = await Promise.all([
+      canvas.boundingBox(), action.boundingBox(), rack.boundingBox(), left.boundingBox(), right.boundingBox(),
+    ]);
     expect(button!.y).toBeGreaterThanOrEqual(table!.y + table!.height);
     expect(Math.abs(button!.x + button!.width / 2 - (table!.x + table!.width / 2))).toBeLessThan(1);
+    expect(leftArrow!.x + leftArrow!.width).toBeLessThan(button!.x);
+    expect(rightArrow!.x).toBeGreaterThan(button!.x + button!.width);
+    for (const arrow of [leftArrow!, rightArrow!]) {
+      expect(arrow.y).toBeCloseTo(button!.y, 0);
+      expect(arrow.width).toBeGreaterThanOrEqual(44);
+      expect(arrow.height).toBeGreaterThanOrEqual(44);
+    }
     expect(rackButton!.height).toBeGreaterThanOrEqual(44);
   };
-  await checkPosition('Take shot');
+  await checkPosition('Take shot', 'Aim');
   await page.locator('[data-mode=nine]').click();
-  await checkPosition('Place cue ball');
+  await checkPosition('Place cue ball', 'Move cue ball');
 });
 
 test('widens the table without resetting the shot and remembers the layout', async ({ page }) => {
