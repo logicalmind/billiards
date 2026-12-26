@@ -54,9 +54,40 @@ export function materials() {
 // Saturated resin pigments; each stripe uses the same color as its solid partner.
 const colors = ['#f1eadb', '#dfa209', '#0b4199', '#a81120', '#542184', '#df590c', '#075b3d', '#602030', '#100f14'];
 export const ballColor = (id: number) => colors[id > 8 ? id - 8 : id];
-// Printed numbers rotate with the sphere; the hovered ball instead uses a plain body and an upright label.
+
+function cueBallTexture() {
+  const width = 512, height = 256;
+  return surface(width, height, c => {
+    c.fillStyle = ballColor(0);
+    c.fillRect(0, 0, width, height);
+    const image = c.getImageData(0, 0, width, height), pixels = image.data;
+    const columns = Array.from({ length: width }, (_, x) => {
+      const phi = (x + .5) * 2 * Math.PI / width;
+      return Math.max(Math.abs(Math.cos(phi)), Math.abs(Math.sin(phi)));
+    });
+    const edge = Math.cos(.26), inner = Math.cos(.245);
+    for (let y = 0; y < height; y++) {
+      const theta = (y + .5) * Math.PI / height;
+      const pole = Math.abs(Math.cos(theta)), ring = Math.sin(theta);
+      for (let x = 0; x < width; x++) {
+        // Angular distance to the nearest of the six directions ±X, ±Y and ±Z.
+        // Drawing on the sphere keeps pole and seam dots round on the ball.
+        const nearest = Math.max(pole, ring * columns[x]);
+        if (nearest <= edge) continue;
+        const coverage = Math.min(1, (nearest - edge) / (inner - edge));
+        const i = 4 * (y * width + x);
+        pixels[i] += (181 - pixels[i]) * coverage;
+        pixels[i + 1] += (26 - pixels[i + 1]) * coverage;
+        pixels[i + 2] += (46 - pixels[i + 2]) * coverage;
+      }
+    }
+    c.putImageData(image, 0, 0);
+  });
+}
+
+// Printed dots and numbers rotate with the sphere. A hovered object ball gets an upright label.
 export function ballMaterial(id: number, numbers = false) {
-  const map = surface(1024, 512, c => {
+  const map = id === 0 ? cueBallTexture() : surface(1024, 512, c => {
     const color = ballColor(id);
     c.fillStyle = id > 8 ? '#eee9db' : color; c.fillRect(0, 0, 1024, 512);
     if (id > 8) { c.fillStyle = color; c.fillRect(0, 130, 1024, 252); }

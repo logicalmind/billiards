@@ -149,6 +149,48 @@ test('sounds moving spin before the spin-only wait and keeps the indicator visib
   await expect(html).toHaveAttribute('data-spin-starts', '1');
 });
 
+test('shows six red cue-ball dots and rotates their surface with sidespin', async ({ page }) => {
+  await page.evaluate(async () => {
+    const matchUrl = '/src/rules/match.ts', sceneUrl = '/src/render/table-scene.ts';
+    const { Match }: typeof import('../../src/rules/match') = await import(matchUrl);
+    const { TableScene }: typeof import('../../src/render/table-scene') = await import(sceneUrl);
+    const release = Match.prototype.release;
+    Match.prototype.release = function (shot) {
+      release.call(this, { ...shot, power: 0 });
+      this.cue.w.z = 12;
+    };
+    type BallMesh = import('three').Mesh<import('three').BufferGeometry, import('three').MeshPhysicalMaterial>;
+    const render = TableScene.prototype.render;
+    TableScene.prototype.render = function (...args) {
+      render.apply(this, args);
+      const { nodes: [{ mesh }], preview } = this as unknown as { nodes: { mesh: BallMesh }[]; preview: BallMesh };
+      const data = this.canvas.dataset, phase = this.canvas.parentElement?.dataset.phase;
+      if (!data.cueDots) {
+        const texture = mesh.material.map?.image;
+        if (!(texture instanceof HTMLCanvasElement)) throw new Error('Expected a canvas texture on the cue ball');
+        const context = texture.getContext('2d')!;
+        const isRed = (u: number, v: number) => {
+          const [r, g, b] = context.getImageData(Math.round(u * texture.width), Math.round(v * texture.height), 1, 1).data;
+          return r > 140 && g < 80 && b < 90;
+        };
+        data.cueDots = String([0, .25, .5, .75].every(u => isRed(u, .5)) &&
+          isRed(.125, .04) && isRed(.125, .96) && !isRed(.125, .5));
+      }
+      if (phase === 'place') data.dottedPreview = String(preview.visible && preview.material.map === mesh.material.map);
+      if (phase === 'aim') data.cueRest = mesh.quaternion.toArray().join(',');
+      if (phase === 'moving' && data.cueRest !== mesh.quaternion.toArray().join(',')) data.cueTurned = 'true';
+    };
+  });
+  const canvas = page.locator('#stage canvas');
+  await expect(canvas).toHaveAttribute('data-cue-dots', 'true');
+  await page.locator('[data-mode=nine]').click();
+  await expect(canvas).toHaveAttribute('data-dotted-preview', 'true');
+  await page.getByRole('button', { name: 'Place cue ball' }).click();
+  await expect(canvas).toHaveAttribute('data-cue-rest', /,/);
+  await page.getByRole('button', { name: 'Take shot' }).click();
+  await expect(canvas).toHaveAttribute('data-cue-turned', 'true');
+});
+
 test('centers Take shot and Place cue ball between their arrow buttons', async ({ page }) => {
   const footer = page.locator('.table-footer');
   const canvas = page.locator('#stage canvas');

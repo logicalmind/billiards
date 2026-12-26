@@ -9,6 +9,8 @@ import { ballMaterial, materials, numberTexture } from './materials';
 
 const wx = HALF_X + .152, wy = HALF_Y + .149;
 const guideZ = 2 * R + .002; // Draw the aiming overlays above the cushions and pocket lips.
+// Keep the visible dots off-center so even spin without translation reads from above.
+const cueRestOrientation = new T.Quaternion().setFromUnitVectors(new T.Vector3(.43, .31, .85).normalize(), new T.Vector3(0, 0, 1));
 type Guides = { length: number; collision: boolean; ricochet: boolean; allCollisions: boolean };
 function pathDots(segments: AimSegment[], spacing = .018) {
   const dots: V2[] = [];
@@ -48,7 +50,7 @@ export class TableScene {
   private arrowShaft!: T.Mesh;
   private arrowHead!: T.Mesh;
   private marker = new T.Mesh(new T.RingGeometry(R * 1.11, R * 1.24, 40), new T.MeshBasicMaterial({ transparent: true, opacity: .9 }));
-  private preview = new T.Mesh(new T.SphereGeometry(R, 24, 16), new T.MeshPhysicalMaterial({ color: '#fff4db', transparent: true, opacity: .78 }));
+  private preview = new T.Mesh(new T.SphereGeometry(R, 24, 16), new T.MeshPhysicalMaterial({ transparent: true, opacity: .78 }));
   private lastStill = '';
   private nodes: { mesh: T.Mesh; shadow: T.Mesh; label?: T.Mesh; rest: T.Material; spin: T.Material; ref?: Ball; drop?: number }[] = [];
   constructor(holder: HTMLElement) {
@@ -142,9 +144,13 @@ export class TableScene {
     this.scene.add(this.cue, this.guide, this.ricochetGuide, this.ricochetContact, this.objectGuides, this.impactMarkers, this.collisionArrow, this.marker, this.preview);
     const sphere = new T.SphereGeometry(R, 32, 24), shade = new T.PlaneGeometry(.105, .096), sticker = new T.PlaneGeometry(D * .62, D * .62);
     for (let id = 0; id <= 15; id++) {
-      // Plain body for settled balls (sticker supplies the number); printed body
-      // for rolling balls so the digit spins with the sphere.
-      const rest = ballMaterial(id), spin = ballMaterial(id, true);
+      // Object balls can swap their printed number for the hover label. The cue
+      // ball always uses the same dotted surface, including its placement preview.
+      const rest = ballMaterial(id), spin = id === 0 ? rest : ballMaterial(id, true);
+      if (id === 0) {
+        this.preview.material.map = rest.map;
+        this.preview.quaternion.copy(cueRestOrientation);
+      }
       const mesh = put(sphere, rest);
       const shadow = put(shade, new T.MeshBasicMaterial({ map: m.shadow, transparent: true, depthWrite: false }), 0, 0, .0015);
       // Flat camera-facing sticker above the ball top; the fixed top-down camera
@@ -276,7 +282,11 @@ export class TableScene {
     for (const n of this.nodes) { n.mesh.visible = n.shadow.visible = false; if (n.label) n.label.visible = false; }
     for (const b of balls) {
       const n = this.nodes[b.id];
-      if (n.ref !== b) { n.ref = b; n.drop = undefined; n.mesh.quaternion.identity(); }
+      if (n.ref !== b) {
+        n.ref = b; n.drop = undefined;
+        if (b.id === 0) n.mesh.quaternion.copy(cueRestOrientation);
+        else n.mesh.quaternion.identity();
+      }
       if (placement && b.id === 0) continue;
       if (b.pocket !== undefined) {
         n.drop = (n.drop ?? 0) + dt;
