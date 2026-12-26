@@ -14,7 +14,7 @@ app.innerHTML = `
 <section class="intro"><div><p class="eyebrow"><span></span> THE BILLIARDS CLUB</p><h1>Room to <em>play.</em></h1><p class="lede">A proper table, a steady cue, and all the time you need.</p></div>
 <nav class="modes" aria-label="Game mode"><button data-mode="eight" type="button"><b>8</b> 8-Ball</button><button data-mode="nine" type="button"><b>9</b> 9-Ball</button><button data-mode="free" type="button"><b>∞</b> Free play</button></nav></section>
 <div class="workspace">
-<section class="table-panel" aria-label="Billiards table"><header class="table-header"><div><p class="eyebrow" id="table-label">TABLE 01</p><h2 id="match-title">Free play</h2></div><div class="tag" id="target"></div></header>
+<section class="table-panel" aria-label="Billiards table"><header class="table-header"><div><p class="eyebrow" id="table-label">TABLE 01</p><h2 id="match-title">Free play</h2></div><div class="table-header-tools"><div class="tag" id="target"></div><label class="width-toggle" for="full-width"><input type="checkbox" id="full-width"> Full width</label></div></header>
 <div class="table-stage" id="stage"><p id="graphics-error" hidden role="alert">This table needs WebGL 2. Try a current browser with hardware acceleration enabled.</p></div>
 <footer class="table-footer">
 <p role="status" id="status"></p>
@@ -129,11 +129,12 @@ victory.addEventListener('close', () => {
 });
 power.oninput = () => { el('power-value').textContent = `${power.value}%`; power.setAttribute('aria-valuetext', `${power.value}% power`); }; power.dispatchEvent(new Event('input'));
 const guide = input('guide'), guideLength = input('guide-length'), collisionPointer = input('collision-pointer');
-const guideLengthValue = el('guide-length-value'), soundToggle = input('sound-effects');
+const guideLengthValue = el('guide-length-value'), soundToggle = input('sound-effects'), widthToggle = input('full-width');
 const sounds = new ShotSounds();
 const cueRicochet = input('cue-ricochet'), allCollisions = input('all-collisions');
 const previewToggles = { collisionPointer, cueRicochet, allCollisions };
 try {
+  widthToggle.checked = localStorage.getItem('billiards.fullWidth') === 'true';
   sounds.enabled = soundToggle.checked = localStorage.getItem('billiards.soundEffects') !== 'false';
   const savedLength = localStorage.getItem('billiards.guideLength');
   if (savedLength && Number.isFinite(Number(savedLength))) guideLength.value = savedLength;
@@ -142,6 +143,12 @@ try {
 function savePreference(key: string, value: string) {
   try { localStorage.setItem(`billiards.${key}`, value); } catch { /* Keep the in-page value. */ }
 }
+function syncWidth() { app.toggleAttribute('data-full-width', widthToggle.checked); }
+syncWidth();
+widthToggle.addEventListener('change', () => {
+  syncWidth();
+  savePreference('fullWidth', String(widthToggle.checked));
+});
 function syncGuideLength() {
   guideLengthValue.textContent = `${guideLength.value} cm`;
   guideLength.setAttribute('aria-valuetext', `${guideLength.value} centimeters`);

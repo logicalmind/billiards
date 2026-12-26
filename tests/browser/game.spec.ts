@@ -109,6 +109,36 @@ test('centers the shot and placement action below the table with New rack', asyn
   await checkPosition('Place cue ball');
 });
 
+test('widens the table without resetting the shot and remembers the layout', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 950 });
+  const table = page.locator('#stage canvas');
+  const controls = page.getByRole('complementary', { name: 'Shot controls' });
+  const toggle = page.getByRole('checkbox', { name: 'Full width' });
+  await expect(toggle).not.toBeChecked();
+  const compact = (await table.boundingBox())!;
+  expect((await controls.boundingBox())!.x).toBeGreaterThan(compact.x + compact.width);
+  await page.getByLabel('Power').fill('37');
+
+  await toggle.check();
+  await expect(page.getByLabel('Power')).toHaveValue('37');
+  const wide = (await table.boundingBox())!;
+  expect(wide.width).toBeGreaterThan(compact.width + 250);
+  expect(wide.width).toBeGreaterThan(1500);
+  expect(wide.width / wide.height).toBeCloseTo(1.84, 1);
+  expect((await controls.boundingBox())!.y).toBeGreaterThan(wide.y + wide.height);
+
+  await page.reload();
+  await expect(toggle).toBeChecked();
+  expect((await table.boundingBox())!.width).toBeCloseTo(wide.width, 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await table.boundingBox())!.width).toBeGreaterThan(360);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  await page.setViewportSize({ width: 1600, height: 950 });
+  await toggle.uncheck();
+  expect((await table.boundingBox())!.width).toBeCloseTo(compact.width, 0);
+});
+
 test('groups pocketed balls in order and counts combos individually', async ({ page }) => {
   await page.evaluate(async () => {
     const url = '/src/rules/match.ts';

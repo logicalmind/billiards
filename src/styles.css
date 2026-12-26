@@ -1,4 +1,31 @@
 .table-panel { container: pool-table / inline-size; }
+.table-panel .table-header { flex-wrap: wrap; }
+.table-header-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 4px 12px; margin-inline-start: auto; }
+.width-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 32px;
+  color: var(--gold);
+  font-size: .78rem;
+  cursor: pointer;
+}
+.width-toggle input { margin: 0; accent-color: var(--gold); }
+@media (pointer: coarse) { .width-toggle { min-block-size: 44px; } }
+#app[data-full-width] {
+  width: 100%;
+  padding-inline: clamp(8px, 1vw, 20px);
+}
+[data-full-width] .workspace { grid-template-columns: minmax(0, 1fr); }
+[data-full-width] .table-stage { aspect-ratio: 1.84; }
+[data-full-width] .console {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0 20px;
+  inline-size: min(100%, 68rem);
+  justify-self: center;
+}
+[data-full-width] .console header { grid-column: 1 / -1; }
 .table-footer { display: grid; grid-template: 'shot shot' 'status rack' / minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 13px 17px; }
 #status { grid-area: status; font-size: .82rem; color: #d5d6c7; }
 .shot-action { grid-area: shot; justify-self: center; inline-size: min(100%, 12rem); }
