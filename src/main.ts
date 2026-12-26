@@ -4,7 +4,7 @@ import { TableScene } from './render/table-scene';
 import { ballColor } from './render/materials';
 import { Match, targets } from './rules/match';
 import { FixedClock, type Shot } from './physics/simulation';
-import { REST_SPIN, spinFriction } from './physics/cloth';
+import { spinContactSpeed } from './physics/cloth';
 import { aimAt, autoAim, boundPlacement, dragSurface, spinControl } from './input/shot-controls';
 import { add, length, vec } from './table/geometry';
 import type { Mode } from './table/rack';
@@ -270,8 +270,8 @@ function frame(now: number) {
   const spinWait = match.phase === 'moving' ? match.sim.spinWait : undefined;
   if (match.phase === 'moving') syncShotStatus(spinWait && (spinWait.cue ? 'cue' : 'object'));
   const cueBall = match.cue;
-  const spinRate = match.phase === 'moving' && cueBall.pocket === undefined ? spinFriction(cueBall) : 0;
-  sounds.updateSpin(spinRate >= REST_SPIN ? spinRate : 0, length(cueBall.v));
+  const rubSpeed = match.phase === 'moving' && cueBall.pocket === undefined ? spinContactSpeed(cueBall) : 0;
+  sounds.updateSpin(rubSpeed, length(cueBall.v));
   const cue = pending ?? (match.phase === 'aim' ? currentShot() : undefined);
   const pull = pending ? (.022 + .20 * pending.power) * (strokeTime < .19 ? .20 + .80 * strokeTime / .19 : Math.max(0, (.29 - strokeTime) / .10)) : .025 + power.valueAsNumber * .00075;
   const guides = match.phase === 'aim' ? {

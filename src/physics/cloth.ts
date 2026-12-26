@@ -8,11 +8,14 @@ export const spinSpeed = (b: Ball) => Math.hypot(b.w.x, b.w.y, b.w.z);
 export const atRest = (b: Ball) => length(b.v) < REST_SPEED && spinSpeed(b) < REST_SPIN;
 export const slip = (b: Ball) => add(b.v, vec(-R * b.w.y, R * b.w.x));
 
-export function spinFriction(b: Ball) {
-  // Side spin rubs across the finite contact patch. Follow/draw also contributes
-  // while the contact is slipping, but clean rolling shouldn't sustain a whir.
-  const slippingSpin = Math.min(Math.hypot(b.w.x, b.w.y), length(slip(b)) / R);
-  return Math.hypot(b.w.z, .35 * slippingSpin);
+// Torque = friction force × effective lever arm; infer the lever arm from
+// this sim's spin deceleration rather than using the full ball radius.
+const spinLever = INERTIA * SPIN / (SLIDE * G);
+export function spinContactSpeed(b: Ball) {
+  const sideSlip = Math.abs(b.w.z) * spinLever;
+  // A little of the spin-driven follow/draw slip comes through; clean roll doesn't.
+  const drawSlip = Math.min(R * Math.hypot(b.w.x, b.w.y), length(slip(b)));
+  return Math.hypot(sideSlip, .035 * drawSlip);
 }
 
 export function cloth(b: Ball, dt: number) {

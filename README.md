@@ -51,4 +51,6 @@ The project’s code, documentation, and original procedural graphics and sound 
 
 [Three.js](https://github.com/mrdoob/three.js) is MIT licensed under [its own copyright notice](https://github.com/mrdoob/three.js/blob/r182/LICENSE). The build includes `LICENSE.txt` and `THIRD_PARTY_LICENSES.txt` alongside the game. Build and test tools are not shipped and retain their upstream licenses.
 
+The synthesized spin hiss is informed by [Dr. Dave Alciatore’s analysis of spin resistance](https://drdavepoolinfo.com/technical_proofs/new/TP_B-2.pdf) and [research on continuous friction sounds](https://kronland.fr/publications/perceptual-differences-between-sounds-produced-by-different-continuous-interactions/). It is not a recording of a pool ball.
+
 The linked equipment specifications, rules, and physics references are cited for technical background; their documents and branding are not bundled. This is an independent simulator, not affiliated with or endorsed by any billiards organization or equipment manufacturer.

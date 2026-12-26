@@ -54,9 +54,9 @@ function makeSpinLoop(context: AudioContext) {
   const rate = context.sampleRate;
   const buffer = context.createBuffer(1, Math.ceil(2.3 * rate), rate);
   const samples = buffer.getChannelData(0);
-  // A continuous band-limited hiss, without ticks, pulses, or changes in pitch.
-  const highPass = 1 - Math.exp(-2 * Math.PI * 480 / rate);
-  const lowPass = 1 - Math.exp(-2 * Math.PI * 2200 / rate);
+  // Dense, steady noise without discrete impacts or periodic modulation.
+  const highPass = 1 - Math.exp(-2 * Math.PI * 650 / rate);
+  const lowPass = 1 - Math.exp(-2 * Math.PI * 2800 / rate);
   for (let i = 0; i < samples.length; i++) samples[i] = 2 * Math.random() - 1;
   let rumble = 0, band = 0, hiss = 0;
   // Warm the filter with the end of the raw loop so it wraps without a click.
@@ -70,12 +70,12 @@ function makeSpinLoop(context: AudioContext) {
   return buffer;
 }
 
-export function spinGain(spin: number, speed: number) {
-  // Spin drives the sound; translation masks it until the ball slows. The soft
-  // ceiling keeps the simulator's strongest side spin from overpowering impacts.
-  const strength = spin / (spin + 22);
-  const presence = .28 + .72 / (1 + (speed / .15) ** 2);
-  return .038 * strength * presence;
+export function spinMix(contactSpeed: number, travelSpeed: number) {
+  // Faster slip brightens the friction noise without changing its pitch or looping rate.
+  const strength = contactSpeed / (contactSpeed + .02);
+  const audibility = Math.min(1, contactSpeed / .018);
+  const presence = .42 + .58 / (1 + (travelSpeed / .16) ** 2);
+  return { gain: .021 * strength * audibility * presence, cutoff: 900 + 1200 * strength };
 }
 
 export class ShotSounds {
@@ -83,7 +83,7 @@ export class ShotSounds {
   private limiter?: DynamicsCompressorNode;
   private buffers: Partial<Record<Effect, AudioBuffer>> = {};
   private spinBuffer?: AudioBuffer;
-  private spinVoice?: { source: AudioBufferSourceNode; gain: GainNode };
+  private spinVoice?: { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode };
   private voices = 0;
   enabled = true;
 
@@ -111,9 +111,9 @@ export class ShotSounds {
     this.play('victory', 1);
   }
 
-  updateSpin(spin: number, speed = 0) {
+  updateSpin(contactSpeed: number, travelSpeed = 0) {
     const context = this.context;
-    if (!spin || !this.enabled || context?.state !== 'running') {
+    if (contactSpeed < .0008 || !this.enabled || context?.state !== 'running') {
       const voice = this.spinVoice;
       if (!voice) return;
       this.spinVoice = undefined;
@@ -122,17 +122,22 @@ export class ShotSounds {
       voice.source.stop(now + .06);
       return;
     }
+    const { gain: volume, cutoff } = spinMix(contactSpeed, travelSpeed);
     if (!this.spinVoice) {
-      const source = context.createBufferSource(), gain = context.createGain();
+      const source = context.createBufferSource(), filter = context.createBiquadFilter(), gain = context.createGain();
       source.buffer = this.spinBuffer ??= makeSpinLoop(context);
       source.loop = true;
+      filter.type = 'lowpass';
+      filter.frequency.value = cutoff;
+      filter.Q.value = -3;
       gain.gain.value = 0;
-      source.connect(gain).connect(this.output(context));
-      source.onended = () => { source.disconnect(); gain.disconnect(); };
+      source.connect(filter).connect(gain).connect(this.output(context));
+      source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
       source.start();
-      this.spinVoice = { source, gain };
+      this.spinVoice = { source, filter, gain };
     }
-    this.spinVoice.gain.gain.setTargetAtTime(spinGain(spin, speed), context.currentTime, .09);
+    this.spinVoice.gain.gain.setTargetAtTime(volume, context.currentTime, .12);
+    this.spinVoice.filter.frequency.setTargetAtTime(cutoff, context.currentTime, .12);
   }
 
   private output(context: AudioContext) {
