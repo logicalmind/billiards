@@ -10,7 +10,8 @@ function play(match: Match, shot: Shot) {
   expect(match.phase).not.toBe('moving');
 }
 
-for (const mode of ['eight', 'nine'] as const) it(`completes a full seeded ${mode}-ball rack with real shots`, () => {
+// Searching for playable shots runs many complete simulations on slower CI runners.
+for (const mode of ['eight', 'nine'] as const) it(`completes a full seeded ${mode}-ball rack with real shots`, { timeout: 20_000 }, () => {
   const match = new Match(mode, 38);
   expect(match.place(match.suggest()!)).toBe(true);
   play(match, { angle: 0, power: 1, offset: vec() });
