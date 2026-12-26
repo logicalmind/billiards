@@ -1,0 +1,53 @@
+# Billiards Simulator
+
+**[Play on GitHub Pages](https://logicalmind.github.io/billiards/)**
+
+A browser pool simulator with a zoomable overhead camera, 3D table and cue, and grounded billiards physics. Play solo in Free play or take turns on the same device in 8-ball and 9-ball.
+
+## Run locally
+
+Use Node 22.12+ (or a current Node LTS) and a browser with WebGL 2 enabled.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the URL printed by Vite. For a static deployment, run `npm run build` and serve `dist/`.
+
+## Controls
+
+- Click, tap, or drag on the table to aim. Your aim stays put when you move to the shot controls. Use the Fine aim buttons for small adjustments. The next shot starts aimed at the lowest remaining ball in 9-ball, the nearest ball in your group in 8-ball (or the 8 once your group is clear), or the nearest object ball in Free play and on an open 8-ball table.
+- Scroll up over the table to zoom toward the cursor (up to 3×). Scroll down to return to the full-table view. The view also resets when the cue strikes the ball.
+- Set **Power** and choose your tip position on the cue-ball diagram or with the **Side spin** and **Follow / draw** sliders. **Center** resets English. Then select **Take shot** below the table.
+- Adjust **Aim line length** under **Fine aim**. The line uses the selected power and spin to preview the cue ball’s path, including banks off cushions and pocket jaws. It ends when the cue ball stops, hits another ball, enters a pocket, or reaches the selected length. Turn on **Show collision pointer** to preview the first object ball’s initial direction on a direct hit, including the effect of English. When the aim line is shown, the pointer extends from the contact point so the cue path and pointer together span the selected aim line length. The pointer works even with the aim line hidden.
+- Turn on **Show cue ball ricochet** for a tan ring at the cue ball’s impact position and a dotted line showing where it rolls next. **Show all-ball collisions** adds purple paths for moving object balls and rings at predicted ball-to-ball impacts. These independent previews use the live physics, look up to four seconds past the first hit (with a 12-second total limit), and work with the regular aim guide off.
+- On ball-in-hand, select a position on the table or nudge the preview with the arrow buttons. Confirm with **Place cue ball**. Breaks begin behind the head string.
+- **Balls sunk** groups scoring runs in drop order. Every ball counts, including each ball in a combo. A miss, foul, or change of turn ends the run; balls pocketed on fouls are listed separately.
+- **Sound effects** toggles cue strikes, ball and cushion impacts, and pocket drops.
+- When the rack ends, **Re-rack** starts over in the same mode and **Close** keeps the result and pocket history visible. **New rack** resets the current mode at any time between shots. **How to play** explains the simplified match rules. There is no opponent AI, networking, or called-pocket/push-out procedure.
+
+The headless engine separates sliding, rolling, and spin decay. It uses swept contacts at a fixed 240 Hz, with friction and torque for ball and cushion contacts. Draw, follow and sidespin are modeled; elevated shots, jumps and masse are not. The collision pointer uses the same cloth and impact model as the shot; it does not predict banks, later collisions, or how far the object ball will roll. The table is sized from [WPA equipment specifications](https://wpapool.com/wp-content/uploads/2024/01/RECOMMENDED-EQUIPMENT-SPECIFICATIONS.pdf).
+
+## Verification
+
+```sh
+npm test
+npm run build
+npx playwright install chromium webkit
+npm run test:e2e
+```
+
+Unit tests run the physics and rules without WebGL. Browser tests cover desktop Chromium and touch-sized Chromium and WebKit. Break frame timings are logged for comparison; emulated viewport timings do not represent physical phone performance.
+
+## Deployment
+
+The [GitHub Actions workflow](.github/workflows/pages.yml) installs locked dependencies, runs unit tests, and publishes the production build to GitHub Pages on pushes to `main`.
+
+## License and credits
+
+The project’s code, documentation, and original procedural graphics and sound effects are [MIT licensed](LICENSE). No external images, fonts, recordings, or 3D models are bundled. The app uses the viewer’s system fonts.
+
+[Three.js](https://github.com/mrdoob/three.js) is MIT licensed under [its own copyright notice](https://github.com/mrdoob/three.js/blob/r182/LICENSE). The build includes `LICENSE.txt` and `THIRD_PARTY_LICENSES.txt` alongside the game. Build and test tools are not shipped and retain their upstream licenses.
+
+The linked equipment specifications, rules, and physics references are cited for technical background; their documents and branding are not bundled. This is an independent simulator, not affiliated with or endorsed by any billiards organization or equipment manufacturer.

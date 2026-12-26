@@ -1,0 +1,500 @@
+import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#graphics-error')).toBeHidden();
+  await expect(page.locator('#stage canvas')).toBeVisible();
+});
+
+test('plays a break in both match modes and takes a free-play shot', async ({ page }) => {
+  const stage = page.locator('#stage');
+  for (const mode of ['eight', 'nine'] as const) {
+    await page.locator(`[data-mode=${mode}]`).click();
+    await expect(page.locator('#status')).toContainText('head string');
+    await page.getByRole('button', { name: 'Place cue ball' }).click();
+    await page.getByLabel('Power').fill('100');
+    if (mode === 'eight') await page.evaluate(() => {
+      const stage = document.querySelector<HTMLElement>('#stage')!;
+      const metrics = document.createElement('meta'); metrics.id = 'break-profile'; document.head.append(metrics);
+      let start = 0, last = 0;
+      const intervals: number[] = [];
+      function sample(now: number) {
+        if (stage.dataset.phase === 'moving') {
+          if (!start) start = now;
+          if (last) intervals.push(now - last);
+          last = now;
+        }
+        if (!start || now - start < 1600) requestAnimationFrame(sample);
+        else {
+          intervals.sort((a,b) => a - b);
+          metrics.content = JSON.stringify({ medianMs: intervals[Math.floor(intervals.length / 2)], p95Ms: intervals[Math.floor(intervals.length * .95)] });
+        }
+      }
+      requestAnimationFrame(sample);
+    });
+    await page.getByRole('button', { name: 'Take shot' }).click();
+    await expect(page.getByRole('button', { name: 'Take shot' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'New rack' })).toBeDisabled();
+    await expect(stage).not.toHaveAttribute('data-phase', /^(stroke|moving)$/, { timeout: 20_000 });
+    await expect(page.locator('#target')).not.toHaveText('BREAK SHOT');
+    if (mode === 'eight') console.info('Headless break frame intervals:', await page.locator('#break-profile').getAttribute('content'));
+  }
+  await page.locator('[data-mode=free]').click();
+  await page.getByLabel('Power').fill('3');
+  const take = page.getByRole('button', { name: 'Take shot' });
+  await take.click(); await expect(take).toBeDisabled(); await expect(take).toBeEnabled();
+  await expect(page.locator('#target')).toHaveText('SOLO PRACTICE');
+  await page.getByRole('button', { name: 'New rack' }).click();
+  await expect(page.locator('#status')).toHaveText('Practice at your own pace.');
+});
+
+test('plays distinct shot sound effects and remembers mute', async ({ page }) => {
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const root = document.documentElement;
+      root.dataset.sounds = `${root.dataset.sounds ?? ''} ${this.buffer?.duration.toFixed(3)}`;
+      start.apply(this, args);
+    };
+  });
+  await page.reload();
+  await page.evaluate(async () => {
+    const url = '/src/rules/match.ts';
+    const { Match }: typeof import('../../src/rules/match') = await import(url);
+    const tick = Match.prototype.tick;
+    Match.prototype.tick = function () {
+      const ended = tick.call(this);
+      if (ended) this.sim.events.push(
+        { kind: 'ball', a: 0, b: 1, time: this.sim.time, speed: 1 },
+        { kind: 'rail', ball: 1, time: this.sim.time, speed: 1 },
+        { kind: 'pocket', ball: 1, pocket: 0, time: this.sim.time, speed: .3 },
+      );
+      return ended;
+    };
+  });
+  const soundToggle = page.getByRole('checkbox', { name: 'Sound effects' });
+  const html = page.locator('html');
+  const shoot = page.getByRole('button', { name: 'Take shot' });
+  await expect(soundToggle).toBeChecked();
+  await expect(html).not.toHaveAttribute('data-sounds');
+  await page.getByLabel('Power').fill('3');
+  await shoot.click();
+  await expect(html).toHaveAttribute('data-sounds', ' 0.042 0.028 0.050 0.098');
+  await soundToggle.uncheck();
+  await page.reload();
+  await expect(soundToggle).not.toBeChecked();
+  await page.getByLabel('Power').fill('3');
+  await shoot.click();
+  await expect(shoot).toBeDisabled();
+  await expect(shoot).toBeEnabled();
+  await expect(html).not.toHaveAttribute('data-sounds');
+});
+
+test('centers the shot and placement action below the table with New rack', async ({ page }) => {
+  const footer = page.locator('.table-footer');
+  const canvas = page.locator('#stage canvas');
+  const rack = footer.getByRole('button', { name: 'New rack' });
+  const checkPosition = async (name: string) => {
+    const action = footer.getByRole('button', { name });
+    await expect(action).toBeVisible();
+    const [table, button, rackButton] = await Promise.all([canvas.boundingBox(), action.boundingBox(), rack.boundingBox()]);
+    expect(button!.y).toBeGreaterThanOrEqual(table!.y + table!.height);
+    expect(Math.abs(button!.x + button!.width / 2 - (table!.x + table!.width / 2))).toBeLessThan(1);
+    expect(rackButton!.height).toBeGreaterThanOrEqual(44);
+  };
+  await checkPosition('Take shot');
+  await page.locator('[data-mode=nine]').click();
+  await checkPosition('Place cue ball');
+});
+
+test('groups pocketed balls in order and counts combos individually', async ({ page }) => {
+  await page.evaluate(async () => {
+    const url = '/src/rules/match.ts';
+    const { Match }: typeof import('../../src/rules/match') = await import(url);
+    const drops = [[12, 4], [2], [], [5]], release = Match.prototype.release;
+    Match.prototype.release = function (shot) {
+      release.call(this, { ...shot, power: 0 });
+      this.sim.events = (drops.shift() ?? []).map((ball, time) => {
+        this.sim.balls.find(b => b.id === ball)!.pocket = 0;
+        return { kind: 'pocket', ball, pocket: 0, time };
+      });
+    };
+  });
+  const empty = page.getByText('No balls sunk yet.');
+  const balls = page.getByRole('list', { name: 'Balls sunk' }).locator('.pocket-ball');
+  const streak = page.locator('#streaks');
+  const shoot = page.getByRole('button', { name: 'Take shot' });
+  await expect(empty).toBeVisible();
+  await shoot.click();
+  await expect(balls).toHaveText(['12', '4']);
+  await expect(streak).toHaveText('2-ball streak');
+  await shoot.click();
+  await expect(balls).toHaveText(['12', '4', '2']);
+  await expect(streak).toHaveText('3-ball streak');
+  await shoot.click();
+  await expect(streak).toBeEmpty();
+  await shoot.click();
+  await expect(balls).toHaveText(['12', '4', '2', '5']);
+  await expect(page.getByRole('list', { name: '3 in a row' }).getByRole('listitem')).toHaveText(['12', '4', '2']);
+  await expect(page.getByRole('list', { name: '1 ball', exact: true }).getByRole('listitem')).toHaveText(['5']);
+  await page.getByRole('button', { name: 'New rack' }).click();
+  await expect(empty).toBeVisible();
+  await expect(balls).toHaveCount(0);
+});
+
+for (const [mode, title, action] of [
+  ['free', 'You Win!', 'Close'],
+  ['eight', 'Player 2 Wins!', 'Escape'],
+  ['nine', 'Player 1 Wins!', 'Re-rack'],
+] as const) test(`shows and dismisses the ${mode} victory banner`, async ({ page }) => {
+  await page.evaluate(async () => {
+    const matchUrl = '/src/rules/match.ts', sceneUrl = '/src/render/table-scene.ts';
+    const { Match }: typeof import('../../src/rules/match') = await import(matchUrl);
+    const { TableScene }: typeof import('../../src/render/table-scene') = await import(sceneUrl);
+    const release = Match.prototype.release;
+    Match.prototype.release = function (shot) {
+      release.call(this, { ...shot, power: 0 });
+      const finalBalls = this.mode === 'free' ? this.situation.onTable : this.mode === 'eight' ? [8] : [9];
+      this.sim.events.push({ kind: 'ball', a: 0, b: 1, time: 0 });
+      for (const id of finalBalls) {
+        this.sim.balls.find(b => b.id === id)!.pocket = 0;
+        this.sim.events.push({ kind: 'pocket', ball: id, pocket: 0, time: 0 });
+      }
+    };
+    const render = TableScene.prototype.render;
+    TableScene.prototype.render = function (...args) {
+      this.canvas.dataset.tableBalls = args[0].filter(b => b.pocket === undefined).map(b => b.id).join(',');
+      return render.apply(this, args);
+    };
+  });
+  if (mode !== 'free') {
+    await page.locator(`[data-mode=${mode}]`).click();
+    await page.getByRole('button', { name: 'Place cue ball' }).click();
+    if (mode === 'eight') {
+      // The opening 8 is respotted, then pocketing it on the open table loses.
+      await page.getByRole('button', { name: 'Take shot' }).click();
+      await expect(page.locator('#status')).toContainText('respotted');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+  }
+  await page.getByRole('button', { name: 'Take shot' }).click();
+  const stage = page.locator('#stage'), canvas = stage.locator('canvas');
+  const banner = page.getByRole('dialog', { name: title });
+  await expect(banner).toBeVisible();
+  await expect(canvas).toHaveAttribute('data-table-balls', '0');
+  if (action === 'Escape') await page.keyboard.press('Escape');
+  else await banner.getByRole('button', { name: action }).click();
+  await expect(banner).toBeHidden();
+  if (action === 'Re-rack') {
+    await expect(stage).toHaveAttribute('data-phase', 'place');
+    await expect(canvas).toHaveAttribute('data-table-balls', '0,1,2,3,4,5,6,7,8,9');
+    await expect(page.getByText('No balls sunk yet.')).toBeVisible();
+  } else {
+    await expect(stage).toHaveAttribute('data-phase', 'over');
+    await expect(canvas).toHaveAttribute('data-table-balls', '0');
+    await expect(page.getByRole('button', { name: 'Take shot' })).toBeDisabled();
+    await expect(page.getByRole('list', { name: 'Balls sunk' })).toBeVisible();
+  }
+});
+
+test('keeps the selected aim while moving to Take shot', async ({ page }, info) => {
+  await page.evaluate(async () => {
+    const url = '/src/rules/match.ts';
+    const { Match }: typeof import('../../src/rules/match') = await import(url);
+    const release = Match.prototype.release;
+    Match.prototype.release = function (shot) {
+      document.querySelector<HTMLElement>('#stage')!.dataset.releasedAngle = String(shot.angle);
+      release.call(this, shot);
+    };
+  });
+  const stage = page.locator('#stage');
+  const canvas = stage.locator('canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  const table = (await canvas.boundingBox())!;
+  const x = table.x + table.width * .5;
+  const top = table.y + table.height * .25;
+  const bottom = table.y + table.height * .75;
+  const take = page.getByRole('button', { name: 'Take shot' });
+  if (info.project.name.startsWith('touch')) {
+    await page.touchscreen.tap(x, top);
+    await take.tap();
+  } else {
+    await page.mouse.move(x, bottom);
+    await page.mouse.down();
+    await page.mouse.move(x, top, { steps: 5 });
+    await page.mouse.up();
+    await page.mouse.move(x, bottom, { steps: 5 });
+    await take.click();
+  }
+  // The shot should travel toward the upper half, not the last hovered point.
+  await expect.poll(async () => Number(await stage.getAttribute('data-released-angle'))).toBeLessThan(-.1);
+});
+
+test('shows cue ricochet and all-ball collision overlays independently', async ({ page }) => {
+  await page.evaluate(async () => {
+    const url = '/src/render/table-scene.ts';
+    const { TableScene }: typeof import('../../src/render/table-scene') = await import(url);
+    const render = TableScene.prototype.render;
+    TableScene.prototype.render = function (...args) {
+      const result = render.apply(this, args);
+      const { ricochetGuide, ricochetContact, objectGuides, impactMarkers } = this as unknown as {
+        ricochetGuide: { visible: boolean }; ricochetContact: { visible: boolean };
+        objectGuides: { visible: boolean }; impactMarkers: { visible: boolean; count: number };
+      };
+      this.canvas.dataset.testRicochet = String(ricochetGuide.visible);
+      this.canvas.dataset.testCueContact = String(ricochetContact.visible);
+      this.canvas.dataset.testObjects = String(objectGuides.visible);
+      this.canvas.dataset.testImpacts = String(impactMarkers.visible ? impactMarkers.count : 0);
+      return result;
+    };
+  });
+  const ricochet = page.getByRole('checkbox', { name: 'Show cue ball ricochet' });
+  const collisions = page.getByRole('checkbox', { name: 'Show all-ball collisions' });
+  const canvas = page.locator('#stage canvas');
+  await expect(ricochet).not.toBeChecked();
+  await expect(collisions).not.toBeChecked();
+  await page.getByRole('checkbox', { name: 'Show aim guide' }).uncheck();
+  const power = page.getByLabel('Power');
+  await power.fill('3');
+  await ricochet.check();
+  await expect(canvas).toHaveAttribute('data-test-cue-contact', 'false');
+  await power.fill('55');
+  await expect(canvas).toHaveAttribute('data-test-ricochet', 'true');
+  await expect(canvas).toHaveAttribute('data-test-cue-contact', 'true');
+  await expect(canvas).toHaveAttribute('data-test-objects', 'false');
+  await expect(canvas).toHaveAttribute('data-test-impacts', '0');
+  await collisions.check();
+  await expect(canvas).toHaveAttribute('data-test-objects', 'true');
+  await expect.poll(async () => Number(await canvas.getAttribute('data-test-impacts'))).toBeGreaterThan(1);
+  await ricochet.uncheck();
+  await expect(canvas).toHaveAttribute('data-test-ricochet', 'false');
+  await expect(canvas).toHaveAttribute('data-test-cue-contact', 'false');
+  await expect(canvas).toHaveAttribute('data-test-objects', 'true');
+  await page.getByRole('button', { name: 'Take shot' }).click();
+  await expect(canvas).toHaveAttribute('data-test-objects', 'false');
+  await expect(canvas).toHaveAttribute('data-test-impacts', '0');
+  await page.reload();
+  await expect(collisions).toBeChecked();
+  await expect(ricochet).not.toBeChecked();
+});
+
+test('after a shot, aims at the center of the nearest ball still on the table', async ({ page }) => {
+  await page.evaluate(async () => {
+    const url = '/src/rules/match.ts';
+    const { Match }: typeof import('../../src/rules/match') = await import(url);
+    const release = Match.prototype.release;
+    let shots = 0;
+    Match.prototype.release = function (shot) {
+      if (++shots === 1) {
+        release.call(this, { ...shot, power: 0 });
+        this.sim.put(0, { x: 0, y: 0 });
+        this.sim.put(1, { x: .08, y: 0 });
+        this.sim.balls.find(b => b.id === 1)!.pocket = 0;
+        this.sim.events.push({ kind: 'pocket', ball: 1, pocket: 0, time: 0 });
+        this.sim.put(2, { x: .2, y: -.15 });
+      } else {
+        document.querySelector<HTMLElement>('#stage')!.dataset.releasedAngle = String(shot.angle);
+        release.call(this, shot);
+      }
+    };
+  });
+  const shoot = page.getByRole('button', { name: 'Take shot' });
+  await shoot.click();
+  await expect(page.getByRole('list', { name: 'Balls sunk' }).locator('.pocket-ball')).toHaveText('1');
+  await shoot.click();
+  await expect.poll(async () => Number(await page.locator('#stage').getAttribute('data-released-angle')))
+    .toBeCloseTo(Math.atan2(-.15, .2), 6);
+});
+
+test('fine aim nudges in hundredths of a degree', async ({ page }) => {
+  await page.evaluate(async () => {
+    const url = '/src/rules/match.ts';
+    const { Match }: typeof import('../../src/rules/match') = await import(url);
+    const release = Match.prototype.release;
+    Match.prototype.release = function (shot) {
+      document.querySelector<HTMLElement>('#stage')!.dataset.releasedAngle = String(shot.angle * 180 / Math.PI);
+      release.call(this, shot);
+    };
+  });
+  const right = page.getByRole('button', { name: 'Aim right' });
+  await right.click();
+  await right.click();
+  await page.getByRole('button', { name: 'Aim left' }).click();
+  await page.getByRole('button', { name: 'Take shot' }).click();
+  const stage = page.locator('#stage');
+  await expect.poll(async () => Number(await stage.getAttribute('data-released-angle'))).toBeCloseTo(.025, 6);
+});
+
+test('wheel zoom anchors to the cursor and resets at cue impact', async ({ page }, info) => {
+  test.skip(info.project.name.startsWith('touch'), 'Physical mouse-wheel interaction');
+  const canvas = page.locator('#stage canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  await page.evaluate(async () => {
+    const url = '/src/render/table-scene.ts';
+    const { TableScene }: typeof import('../../src/render/table-scene') = await import(url);
+    const render = TableScene.prototype.render;
+    TableScene.prototype.render = function (...args) {
+      const rect = this.canvas.getBoundingClientRect();
+      const point = this.world(Math.round(rect.left + rect.width * .68), Math.round(rect.top + rect.height * .4));
+      const width = this.world(rect.right, rect.top).x - this.world(rect.left, rect.top).x;
+      const view = JSON.stringify({ ...point, width, angle: args[4]?.angle });
+      this.canvas.dataset.testView = view;
+      const phase = this.canvas.parentElement?.dataset.phase;
+      if (phase === 'stroke') this.canvas.dataset.testStrokeView ??= view;
+      if (phase === 'moving') this.canvas.dataset.testMovingView ??= view;
+      return render.apply(this, args);
+    };
+  });
+  const readView = async () => JSON.parse((await canvas.getAttribute('data-test-view')) ?? '{}') as {
+    x: number; y: number; width: number; angle: number;
+  };
+  await expect(canvas).toHaveAttribute('data-test-view', /width/);
+  const full = await readView(), box = (await canvas.boundingBox())!;
+  await page.mouse.move(Math.round(box.x + box.width * .68), Math.round(box.y + box.height * .4));
+  await page.mouse.wheel(0, -900);
+  await expect.poll(async () => (await readView()).width).toBeCloseTo(full.width / 3, 5);
+  const zoomed = await readView();
+  expect(zoomed.x).toBeCloseTo(full.x, 5);
+  expect(zoomed.y).toBeCloseTo(full.y, 5);
+  expect(zoomed.angle).toBe(full.angle);
+  await page.mouse.wheel(0, 900);
+  await expect.poll(readView).toEqual(full);
+
+  await page.mouse.wheel(0, -900);
+  await expect.poll(async () => (await readView()).width).toBeCloseTo(full.width / 3, 5);
+  await page.getByRole('button', { name: 'Take shot' }).press('Enter');
+  await expect(canvas).toHaveAttribute('data-test-stroke-view', /width/);
+  await expect(canvas).toHaveAttribute('data-test-moving-view', /width/);
+  const stroke = JSON.parse((await canvas.getAttribute('data-test-stroke-view'))!);
+  const moving = JSON.parse((await canvas.getAttribute('data-test-moving-view'))!);
+  expect(stroke.width).toBeCloseTo(full.width / 3, 5);
+  expect(moving.width).toBeCloseTo(full.width, 5);
+  expect(moving.x).toBeCloseTo(full.x, 5);
+  expect(moving.y).toBeCloseTo(full.y, 5);
+});
+
+test('supports keyboard aim, sliders and placement without pointer input', async ({ page }) => {
+  await page.locator('[data-mode=nine]').press('Enter');
+  await page.getByRole('button', { name: 'Move cue ball up' }).press('Enter');
+  await page.getByRole('button', { name: 'Place cue ball' }).press('Enter');
+  await page.getByRole('button', { name: 'Aim right' }).press('Enter');
+  await page.getByLabel('Side spin').press('ArrowRight');
+  await expect(page.getByLabel('Side spin')).toHaveAttribute('aria-valuetext', '1% right');
+  await page.getByLabel('Follow / draw').press('ArrowLeft');
+  await expect(page.getByLabel('Follow / draw')).toHaveAttribute('aria-valuetext', '1% draw');
+  await page.getByRole('button', { name: 'Center', exact: true }).press('Enter');
+  await expect(page.getByLabel('Side spin')).toHaveValue('0');
+  await page.getByLabel('Power').press('Home');
+  await expect(page.locator('#power-value')).toHaveText('3%');
+  await page.getByRole('button', { name: 'Take shot' }).press('Enter');
+  await expect(page.locator('#stage')).toHaveAttribute('data-phase', 'place', { timeout: 8_000 });
+  await expect(page.locator('#status')).toContainText('Ball-in-hand for Player 2');
+});
+
+test('adjusts aim line length and previews the object ball independently', async ({ page }) => {
+  const stage = page.locator('#stage');
+  const length = page.getByRole('slider', { name: 'Aim line length' });
+  const pointer = page.getByRole('checkbox', { name: 'Show collision pointer' });
+  await expect(length).toHaveValue('55');
+  await expect(pointer).not.toBeChecked();
+  await page.evaluate(async () => {
+    const url = '/src/render/table-scene.ts';
+    const { TableScene }: typeof import('../../src/render/table-scene') = await import(url);
+    const render = TableScene.prototype.render;
+    TableScene.prototype.render = function (...args) {
+      render.apply(this, args);
+      const { guide, collisionArrow } = this as unknown as {
+        guide: { visible: boolean; geometry: import('three').BufferGeometry };
+        collisionArrow: { visible: boolean; rotation: { z: number }; children: { position: { x: number } }[] };
+      };
+      const data = document.querySelector<HTMLElement>('#stage')!.dataset;
+      data.line = 'hidden';
+      data.bank = 'false';
+      if (guide.visible) {
+        const position = guide.geometry.getAttribute('position');
+        let total = 0, left = false, right = false;
+        for (let j = 0; j < guide.geometry.drawRange.count; j += 6) {
+          const dx = (position.getX(j + 2) + position.getX(j + 5) - position.getX(j) - position.getX(j + 1)) / 2;
+          const dy = (position.getY(j + 2) + position.getY(j + 5) - position.getY(j) - position.getY(j + 1)) / 2;
+          total += Math.hypot(dx, dy);
+          left ||= dx < -.000001;
+          right ||= dx > .000001;
+        }
+        data.line = total.toFixed(2);
+        data.bank = String(left && right);
+        const end = guide.geometry.drawRange.count - 1;
+        data.endY = ((position.getY(end) + position.getY(end - 3)) / 2).toFixed(2);
+      }
+      data.pointer = collisionArrow.visible ? collisionArrow.rotation.z.toFixed(3) : 'hidden';
+      data.arrow = collisionArrow.visible ? collisionArrow.children[1].position.x.toFixed(2) : 'hidden';
+    };
+  });
+  await length.press('Home');
+  await expect(length).toHaveAttribute('aria-valuetext', '10 centimeters');
+  await expect(stage).toHaveAttribute('data-line', '0.10');
+  await length.press('End');
+  await expect(stage).toHaveAttribute('data-line', '1.30'); // stops at the rack
+  await expect(stage).toHaveAttribute('data-pointer', 'hidden');
+  await pointer.press('Space');
+  await expect(stage).toHaveAttribute('data-pointer', '0.000');
+  // The 3.00 m setting is carried through: the 1.30 m cue path plus the pointer.
+  await expect(stage).toHaveAttribute('data-arrow', /^1\.7/);
+  await page.getByRole('checkbox', { name: 'Show aim guide' }).uncheck();
+  await expect(stage).toHaveAttribute('data-line', 'hidden');
+  await expect(length).toBeDisabled();
+  await page.getByLabel('Side spin').press('End');
+  await expect(stage).toHaveAttribute('data-pointer', /^0\.0[1-9]/);
+  await page.getByLabel('Power').press('Home');
+  await expect(stage).toHaveAttribute('data-pointer', 'hidden');
+  await page.getByRole('checkbox', { name: 'Show aim guide' }).check();
+  await expect(stage).toHaveAttribute('data-line', 'hidden'); // minimum power stops inside the cue-ball marker
+  await page.getByLabel('Power').press('End');
+  await page.getByRole('button', { name: 'Center', exact: true }).click();
+  const canvas = stage.locator('canvas');
+  const table = (await canvas.boundingBox())!;
+  await canvas.click({ position: { x: table.width * .12, y: table.height * .5 } });
+  await expect(stage).toHaveAttribute('data-bank', 'true');
+  const centerEnd = await stage.getAttribute('data-end-y');
+  await page.getByLabel('Side spin').press('End');
+  await expect(stage).toHaveAttribute('data-bank', 'true');
+  await expect(stage).not.toHaveAttribute('data-end-y', centerEnd!);
+  await length.press('Home');
+  await expect(stage).toHaveAttribute('data-line', '0.10');
+  await expect(stage).toHaveAttribute('data-bank', 'false');
+  await length.press('End');
+  await page.reload();
+  await expect(length).toHaveValue('300');
+  await expect(pointer).toBeChecked();
+});
+
+test('maps a resized table and supports tap or click on the strike face', async ({ page }, info) => {
+  const touch = info.project.name.startsWith('touch');
+  await page.setViewportSize({ width: touch ? 375 : 990, height: 850 });
+  const face = page.locator('#face');
+  const box = await face.boundingBox();
+  if (!box) throw new Error('No strike control');
+  await face.scrollIntoViewIfNeeded();
+  const actual = (await face.boundingBox())!;
+  const point = { x: actual.x + actual.width * .70, y: actual.y + actual.height * .32 };
+  if (touch) await page.touchscreen.tap(point.x, point.y); else await page.mouse.click(point.x, point.y);
+  expect(Number(await page.getByLabel('Side spin').inputValue())).toBeGreaterThan(30);
+  expect(Number(await page.getByLabel('Follow / draw').inputValue())).toBeGreaterThan(30);
+  if (!touch) {
+    const start = await page.getByLabel('Side spin').inputValue();
+    await page.mouse.move(actual.x + actual.width * .3, actual.y + actual.height * .6); await page.mouse.down();
+    await face.evaluate(node => node.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 })));
+    await page.mouse.up();
+    await expect(page.getByLabel('Side spin')).toHaveValue(start);
+  }
+  await page.locator('[data-mode=eight]').click();
+  const canvas = page.locator('#stage canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  const table = (await canvas.boundingBox())!;
+  const tap = async (fraction: number) => {
+    const x = table.x + table.width * fraction, y = table.y + table.height * .48;
+    if (touch) await page.touchscreen.tap(x,y); else await page.mouse.click(x,y);
+  };
+  await tap(.58); await expect(page.getByRole('button', { name: 'Place cue ball' })).toBeDisabled();
+  await tap(.22); await expect(page.getByRole('button', { name: 'Place cue ball' })).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

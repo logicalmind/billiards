@@ -1,0 +1,250 @@
+import './styles.css';
+import { ShotSounds } from './audio/shot-sounds';
+import { TableScene } from './render/table-scene';
+import { ballColor } from './render/materials';
+import { Match, targets } from './rules/match';
+import { FixedClock, type Shot } from './physics/simulation';
+import { aimAt, autoAim, boundPlacement, dragSurface, spinControl } from './input/shot-controls';
+import { add, vec } from './table/geometry';
+import type { Mode } from './table/rack';
+
+const app = document.querySelector<HTMLElement>('#app')!;
+app.innerHTML = `
+<header class="site-header"><div class="brand"><span class="brand-ball" aria-hidden="true">8</span><div>BILLIARDS SIMULATOR<small>EST. FOR THE LOVE OF POOL</small></div></div><span class="header-tag"><i></i> THE PRACTICE ROOM</span></header>
+<section class="intro"><div><p class="eyebrow"><span></span> THE BILLIARDS CLUB</p><h1>Room to <em>play.</em></h1><p class="lede">A proper table, a steady cue, and all the time you need.</p></div>
+<nav class="modes" aria-label="Game mode"><button data-mode="eight" type="button"><b>8</b> 8-Ball</button><button data-mode="nine" type="button"><b>9</b> 9-Ball</button><button data-mode="free" type="button"><b>∞</b> Free play</button></nav></section>
+<div class="workspace">
+<section class="table-panel" aria-label="Billiards table"><header class="table-header"><div><p class="eyebrow" id="table-label">TABLE 01</p><h2 id="match-title">Free play</h2></div><div class="tag" id="target"></div></header>
+<div class="table-stage" id="stage"><p id="graphics-error" hidden role="alert">This table needs WebGL 2. Try a current browser with hardware acceleration enabled.</p></div>
+<footer class="table-footer">
+<p role="status" id="status"></p>
+<div class="shot-action"><button id="shoot" class="shoot" type="button"><span>Take shot</span><span aria-hidden="true">↗</span></button>
+<p class="hint" id="hint">Click, tap, or drag on the table to aim.</p></div>
+<button id="rack" class="rack-button" type="button"><span aria-hidden="true">↻</span> New rack</button></footer>
+<div class="pocket-history"><div class="pocket-history-header"><h3 id="pocket-title">Balls sunk</h3><p id="streaks" class="streaks" role="status"></p></div>
+<p id="pocket-empty">No balls sunk yet.</p><ol id="pocket-list" role="list" aria-labelledby="pocket-title" hidden></ol></div></section>
+<aside class="console" aria-label="Shot controls"><header><p class="eyebrow">AT THE TABLE</p><h2>Shot controls</h2></header>
+<div class="control-block power-block"><div class="row"><label for="power">Power</label><output id="power-value" for="power">55%</output></div><input id="power" type="range" min="3" max="100" value="55"><div class="scale-labels"><span>SOFT</span><span>BREAK</span></div></div>
+<div class="control-block"><div class="row"><span>Tip position</span><button id="center-tip" class="quiet" type="button">Center</button></div>
+<div class="tip-layout"><div class="face" id="face" aria-hidden="true"><i class="face-grid"></i><i class="tip-dot"></i></div><div class="spin-ranges"><label for="side">Side spin</label><input type="range" min="-100" max="100" value="0" id="side"><label for="height">Follow / draw</label><input type="range" min="-100" max="100" value="0" id="height"></div></div></div>
+<div class="control-block aim-block"><div class="row"><span id="fine-label">Fine aim</span><div class="nudges"><button type="button" id="left" aria-label="Aim left">←</button><button type="button" id="right" aria-label="Aim right">→</button></div></div>
+<div id="place-arrows" hidden><button type="button" id="up" aria-label="Move cue ball up">↑</button><button type="button" id="down" aria-label="Move cue ball down">↓</button></div>
+<label class="guide-toggle" for="guide"><input type="checkbox" id="guide" checked> Show aim guide</label>
+<div class="row"><label for="guide-length">Aim line length</label><output id="guide-length-value" for="guide-length">55 cm</output></div>
+<input id="guide-length" type="range" min="10" max="300" step="5" value="55">
+<label class="guide-toggle" for="collision-pointer"><input type="checkbox" id="collision-pointer" aria-describedby="collision-help"> Show collision pointer</label>
+<p class="guide-help" id="collision-help">Previews the first ball’s direction on a direct hit, including English. Its line fills the aim line length the cue path did not use.</p>
+<label class="guide-toggle extended-preview" for="cue-ricochet"><input type="checkbox" id="cue-ricochet" aria-describedby="ricochet-help"> Show cue ball ricochet</label>
+<p class="guide-help" id="ricochet-help">A tan ring marks the cue ball at impact. The dotted line shows where it rolls next, if it keeps moving.</p>
+<label class="guide-toggle extended-preview" for="all-collisions"><input type="checkbox" id="all-collisions" aria-describedby="all-collisions-help"> Show all-ball collisions</label>
+<p class="guide-help" id="all-collisions-help">Purple paths show moving object balls. Rings mark predicted ball-to-ball impacts.</p></div>
+<div class="control-block aim-block"><label class="guide-toggle" for="sound-effects"><input type="checkbox" id="sound-effects" checked> Sound effects</label></div>
+</aside></div>
+<dialog id="victory" aria-labelledby="victory-title">
+<div class="victory-emblem" aria-hidden="true">✦</div>
+<p class="eyebrow">Rack complete</p><h1 id="victory-title"></h1>
+<form class="victory-actions" method="dialog">
+<button class="victory-primary" type="submit" value="rerack" autofocus>Re-rack</button>
+<button type="submit" value="close">Close</button>
+</form></dialog>
+<footer class="site-footer"><span>A TOP-DOWN POOL SIMULATOR</span><details><summary>How to play</summary><div class="help"><p><strong>Aim</strong> by clicking, tapping, or dragging on the table, or use the fine-aim buttons. Your aim stays put when you move to the shot controls. Scroll over the table to zoom in or back out. Set Power and choose a tip position for sidespin, follow, or draw. Then take the shot.</p><p><strong>8-ball:</strong> The break leaves groups open. The first group ball pocketed on a legal shot assigns groups. Clear your group before pocketing the 8. The break 8 is respotted. No called pockets.</p><p><strong>9-ball:</strong> Hit the lowest ball first. A legal 9 wins. No push-outs or three-foul loss.</p><p><strong>Match fouls:</strong> Scratches, wrong first contact, and no pocket or rail after contact give the other player ball-in-hand. A dry break needs four distinct object balls to reach a rail.</p><p><strong>Free play:</strong> Practice solo without fouls. After a scratch, place the cue ball anywhere legal.</p></div></details></footer>`;
+const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const input = (id: string) => el<HTMLInputElement>(id);
+const button = (id: string) => el<HTMLButtonElement>(id);
+const modeButtons = Array.from(app.querySelectorAll<HTMLButtonElement>('[data-mode]'));
+const modes: Record<Mode, string> = { eight: '8-Ball', nine: '9-Ball', free: 'Free play' };
+let match = new Match('free', 13), seed = 13;
+let angle = 0, offset = vec(), placement = match.suggest()!, beforeDrag = placement, beforeAim = 0;
+let scene: TableScene | undefined;
+const stage = el('stage');
+try { scene = new TableScene(stage); } catch (error) { console.warn('Unable to initialize table renderer:', error); el('graphics-error').hidden = false; }
+const power = input('power'), shoot = button('shoot'), side = input('side'), height = input('height');
+const victory = el<HTMLDialogElement>('victory');
+const spin = spinControl(el('face'), side, height, button('center-tip'), p => { offset = p; });
+const clock = new FixedClock();
+let previous = new Map(match.sim.balls.map(b => [b.id, b.p]));
+let pending: Shot | undefined, strokeTime = 0;
+function sync() {
+  const place = match.phase === 'place', aim = match.phase === 'aim', moving = match.phase === 'stroke' || match.phase === 'moving';
+  stage.dataset.phase = match.phase;
+  modeButtons.forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.mode === match.mode)); b.disabled = moving; });
+  el('match-title').textContent = match.mode === 'free' ? 'Free play' : `${modes[match.mode]} · Player ${(match.winner ?? match.player) + 1}`;
+  const legal = targets(match.situation);
+  const target = match.phase === 'over' ? 'RACK COMPLETE' : match.mode === 'free' ? 'SOLO PRACTICE' : match.opening ? 'BREAK SHOT' : match.mode === 'nine' ? `FIRST HIT · ${legal[0] ?? '—'}` : match.groups[match.player] ? (legal[0] === 8 ? 'ON THE 8-BALL' : match.groups[match.player]!.toUpperCase()) : 'OPEN TABLE';
+  el('target').textContent = target;
+  el('status').textContent = moving ? 'Shot in progress…' : match.message;
+  el('hint').textContent = place ? 'Click or tap the table to position the cue ball.' : aim ? 'Click, tap, or drag on the table to aim.' : match.phase === 'over' ? 'Start a new rack to play again.' : 'Wait for the balls to settle.';
+  shoot.firstElementChild!.textContent = place ? 'Place cue ball' : 'Take shot';
+  shoot.disabled = !scene || (!aim && !place) || (place && !match.valid(placement));
+  power.disabled = side.disabled = height.disabled = button('center-tip').disabled = !scene || !aim;
+  button('rack').disabled = !scene || moving;
+  for (const id of ['left','right','up','down']) button(id).disabled = !scene || !(aim || place);
+  button('left').ariaLabel = place ? 'Move cue ball left' : 'Aim left'; button('right').ariaLabel = place ? 'Move cue ball right' : 'Aim right';
+  el('place-arrows').hidden = !place; el('fine-label').textContent = place ? 'Move cue ball' : 'Fine aim';
+}
+function syncPocketHistory() {
+  const list = el('pocket-list'), solo = match.mode === 'free';
+  list.hidden = match.pocketRuns.length === 0;
+  el('pocket-empty').hidden = !list.hidden;
+  list.replaceChildren(...match.pocketRuns.map(({ balls, player, scoring }, index) => {
+    const group = document.createElement('li'), label = document.createElement('p'), order = document.createElement('ol');
+    const streak = scoring && balls.length > 1;
+    group.className = streak ? 'pocket-run is-streak' : 'pocket-run';
+    label.id = `pocket-run-label-${index}`;
+    label.textContent = `${solo ? '' : `Player ${player + 1} · `}${streak ? `${balls.length} in a row` : scoring ? '1 ball' : 'No streak credit'}`;
+    order.className = 'pocket-run-balls';
+    order.setAttribute('role', 'list');
+    order.setAttribute('aria-labelledby', label.id);
+    for (const { ball, respotted } of balls) {
+      const entry = document.createElement('li'), chip = document.createElement('span'), number = document.createElement('b');
+      chip.className = ball > 8 ? 'pocket-ball stripe' : 'pocket-ball';
+      chip.style.setProperty('--ball-color', ballColor(ball));
+      number.textContent = String(ball);
+      chip.append(number); entry.append(chip);
+      if (respotted) {
+        const note = document.createElement('small');
+        note.textContent = 'Respotted'; entry.append(note);
+      }
+      order.append(entry);
+    }
+    group.append(label, order);
+    return group;
+  }));
+  const badge = el('streaks'), active = match.activePocketRun;
+  const text = active && active.balls.length > 1 ? `${solo ? '' : `Player ${active.player + 1}: `}${active.balls.length}-ball streak` : '';
+  if (badge.textContent !== text) badge.textContent = text;
+}
+function restart(mode: Mode) {
+  match = new Match(mode, ++seed); previous = new Map(match.sim.balls.map(b => [b.id, b.p]));
+  clock.reset(); pending = undefined; angle = 0; placement = match.suggest()!; spin.reset(); sync(); syncPocketHistory();
+}
+for (const b of modeButtons) b.onclick = () => { if (b.dataset.mode !== match.mode) restart(b.dataset.mode as Mode); };
+button('rack').onclick = () => restart(match.mode);
+victory.addEventListener('close', () => {
+  const rerack = victory.returnValue === 'rerack';
+  victory.returnValue = '';
+  if (rerack) restart(match.mode);
+  // A completed shot may have disabled the previously focused control.
+  if (document.activeElement === document.body) (rerack ? shoot : button('rack')).focus();
+});
+power.oninput = () => { el('power-value').textContent = `${power.value}%`; power.setAttribute('aria-valuetext', `${power.value}% power`); }; power.dispatchEvent(new Event('input'));
+const guide = input('guide'), guideLength = input('guide-length'), collisionPointer = input('collision-pointer');
+const guideLengthValue = el('guide-length-value'), soundToggle = input('sound-effects');
+const sounds = new ShotSounds();
+const cueRicochet = input('cue-ricochet'), allCollisions = input('all-collisions');
+const previewToggles = { collisionPointer, cueRicochet, allCollisions };
+try {
+  sounds.enabled = soundToggle.checked = localStorage.getItem('billiards.soundEffects') !== 'false';
+  const savedLength = localStorage.getItem('billiards.guideLength');
+  if (savedLength && Number.isFinite(Number(savedLength))) guideLength.value = savedLength;
+  for (const [key, toggle] of Object.entries(previewToggles)) toggle.checked = localStorage.getItem(`billiards.${key}`) === 'true';
+} catch { /* Preferences are optional when storage is unavailable. */ }
+function savePreference(key: string, value: string) {
+  try { localStorage.setItem(`billiards.${key}`, value); } catch { /* Keep the in-page value. */ }
+}
+function syncGuideLength() {
+  guideLengthValue.textContent = `${guideLength.value} cm`;
+  guideLength.setAttribute('aria-valuetext', `${guideLength.value} centimeters`);
+  guideLength.disabled = !guide.checked;
+}
+guide.onchange = syncGuideLength;
+guideLength.oninput = syncGuideLength;
+guideLength.onchange = () => savePreference('guideLength', guideLength.value);
+for (const [key, toggle] of Object.entries(previewToggles)) toggle.onchange = () => savePreference(key, String(toggle.checked));
+syncGuideLength();
+soundToggle.addEventListener('change', () => {
+  sounds.enabled = soundToggle.checked;
+  if (sounds.enabled) sounds.unlock();
+  savePreference('soundEffects', String(sounds.enabled));
+});
+const currentShot = (): Shot => ({ angle, offset, power: power.valueAsNumber / 100 });
+shoot.onclick = () => {
+  if (!scene) return;
+  if (match.phase === 'place') {
+    if (match.place(placement)) {
+      previous.set(0, match.cue.p);
+      angle = autoAim(match, angle);
+      sync();
+    }
+  } else if (match.prepare()) { sounds.unlock(); pending = currentShot(); strokeTime = 0; sync(); }
+};
+const FINE_AIM_STEP = .025 * Math.PI / 180;
+function nudge(dx: number, dy = 0) {
+  if (match.phase === 'place') { placement = boundPlacement(add(placement, vec(dx * .012, dy * .012))); sync(); }
+  else if (match.phase === 'aim') angle += dx * FINE_AIM_STEP;
+}
+button('left').onclick = () => nudge(-1); button('right').onclick = () => nudge(1);
+button('up').onclick = () => nudge(0, -1); button('down').onclick = () => nudge(0, 1);
+let crosshair: { x: number; y: number } | undefined;
+if (scene) {
+  const table = scene, { canvas } = table;
+  canvas.addEventListener('wheel', e => {
+    if (match.phase === 'moving' || e.ctrlKey || e.metaKey || !e.cancelable) return;
+    const units = e.deltaMode, { deltaX, deltaY } = e;
+    if (Math.abs(deltaY) <= Math.abs(deltaX)) return;
+    const pixels = deltaY * (units === WheelEvent.DOM_DELTA_LINE ? 16 : units === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1);
+    if (table.wheelZoom(e.clientX, e.clientY, pixels)) e.preventDefault();
+  }, { passive: false });
+  const trackCrosshair = (e: PointerEvent) => {
+    if (e.isPrimary) crosshair = { x: e.clientX, y: e.clientY };
+  };
+  const clearCrosshair = (e: PointerEvent) => { if (e.isPrimary) crosshair = undefined; };
+  canvas.addEventListener('pointerenter', trackCrosshair);
+  canvas.addEventListener('pointermove', trackCrosshair);
+  canvas.addEventListener('pointerdown', trackCrosshair);
+  canvas.addEventListener('pointerleave', clearCrosshair);
+  canvas.addEventListener('pointercancel', clearCrosshair);
+  canvas.addEventListener('pointerup', e => { if (e.pointerType === 'touch') clearCrosshair(e); });
+  window.addEventListener('blur', () => { crosshair = undefined; });
+  dragSurface(canvas, (x,y) => {
+    const point = scene!.world(x,y);
+    if (match.phase === 'aim') angle = aimAt(match.cue.p, point, angle);
+    if (match.phase === 'place') { placement = boundPlacement(point); sync(); }
+  }, { enabled: () => match.phase === 'place' || match.phase === 'aim', start: () => { beforeDrag = placement; beforeAim = angle; }, cancel: () => { placement = beforeDrag; angle = beforeAim; sync(); } });
+}
+function shotEnded() {
+  if (match.phase === 'place') placement = match.suggest() ?? vec();
+  else if (match.phase === 'aim') angle = autoAim(match, angle);
+  sync(); syncPocketHistory();
+  if (match.phase === 'over') {
+    el('victory-title').textContent = match.winner === undefined ? 'You Win!' : `Player ${match.winner + 1} Wins!`;
+    victory.showModal();
+  }
+}
+let last: number | undefined, alpha = 1;
+document.addEventListener('visibilitychange', () => { last = undefined; });
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  if (document.hidden || !scene) return;
+  const dt = Math.min(.10, last === undefined ? 0 : (now - last) / 1000); last = now;
+  if (pending) {
+    strokeTime += dt;
+    if (strokeTime >= .29) {
+      match.release(pending);
+      sounds.cue(pending.power);
+      scene.resetZoom();
+      pending = undefined; clock.reset(); sync();
+    }
+  }
+  if (match.phase === 'moving') {
+    const firstEvent = match.sim.events.length;
+    alpha = clock.advance(dt, () => {
+      if (match.phase !== 'moving') return;
+      previous = new Map(match.sim.balls.map(b => [b.id, b.p]));
+      if (match.tick()) shotEnded();
+    });
+    for (let i = firstEvent; i < match.sim.events.length; i++) sounds.contact(match.sim.events[i]);
+  }
+  if (match.phase !== 'moving') alpha = 1;
+  const cue = pending ?? (match.phase === 'aim' ? currentShot() : undefined);
+  const pull = pending ? (.022 + .20 * pending.power) * (strokeTime < .19 ? .20 + .80 * strokeTime / .19 : Math.max(0, (.29 - strokeTime) / .10)) : .025 + power.valueAsNumber * .00075;
+  const guides = match.phase === 'aim' ? {
+    length: guide.checked ? guideLength.valueAsNumber / 100 : 0,
+    collision: collisionPointer.checked, ricochet: cueRicochet.checked, allCollisions: allCollisions.checked,
+  } : undefined;
+  const aimPoint = match.phase === 'aim' && crosshair ? scene.world(crosshair.x, crosshair.y) : undefined;
+  // Clear the finished table visually without altering the pocket history or result.
+  const visibleBalls = match.phase === 'over' ? [match.cue] : match.sim.balls;
+  scene.render(visibleBalls, previous, alpha, dt, cue, pull, guides, match.phase === 'place' ? { p: placement, valid: match.valid(placement) } : undefined, match.phase === 'moving' || !!pending, aimPoint);
+}
+sync(); requestAnimationFrame(frame);

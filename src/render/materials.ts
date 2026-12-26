@@ -1,0 +1,86 @@
+import * as T from 'three';
+
+function surface(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+  draw(canvas.getContext('2d')!);
+  const texture = new T.CanvasTexture(canvas); texture.colorSpace = T.SRGBColorSpace; texture.anisotropy = 8;
+  return texture;
+}
+function noise(seed: number) { return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296; }
+export function materials() {
+  const cloth = surface(1024, 512, c => {
+    const rand = noise(2), image = c.createImageData(1024, 512);
+    for (let i = 0; i < 1024 * 512; i++) {
+      const x = i % 1024, y = i >> 10;
+      const falloff = 1 - .25 * ((x / 1024 - .45) ** 2 + (y / 512 - .43) ** 2);
+      const n = (rand() - .5) * 10 + ((x + y) % 4 < 2 ? 2 : -2);
+      image.data.set([15 * falloff + n, 87 * falloff + n, 59 * falloff + n, 255], i * 4);
+    }
+    c.putImageData(image, 0, 0);
+  });
+  const wood = surface(512, 128, c => {
+    c.fillStyle = '#482c1d'; c.fillRect(0, 0, 512, 128);
+    const rand = noise(38);
+    for (let i = 0; i < 490; i++) {
+      const y = rand() * 128, a = rand() * 4, f = 40 + rand() * 45;
+      c.strokeStyle = rand() > .5 ? `rgba(24,8,3,${rand() * .27})` : `rgba(235,155,87,${rand() * .18})`;
+      c.lineWidth = .35 + rand() * 1.8; c.beginPath();
+      for (let x = 0; x <= 512; x += 4) c.lineTo(x, y + a * Math.sin(x / f + y));
+      c.stroke();
+    }
+  });
+  const shadow = surface(128, 128, c => {
+    const g = c.createRadialGradient(64, 64, 3, 64, 64, 62);
+    g.addColorStop(0, 'rgba(0,8,6,.78)'); g.addColorStop(.42, 'rgba(0,8,6,.58)'); g.addColorStop(1, 'rgba(0,8,6,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  });
+  const lining = surface(128, 128, c => {
+    const g = c.createRadialGradient(58, 69, 2, 64, 64, 62);
+    g.addColorStop(0, '#080907'); g.addColorStop(.67, '#10110d');
+    g.addColorStop(.85, '#252219'); g.addColorStop(1, '#514336');
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  });
+  return {
+    cloth: new T.MeshStandardMaterial({ map: cloth, roughness: .96 }),
+    cushion: new T.MeshStandardMaterial({ color: '#1b654b', roughness: .91 }),
+    wood: new T.MeshStandardMaterial({ map: wood, roughness: .5, metalness: .03 }),
+    trim: new T.MeshStandardMaterial({ color: '#2b1c13', roughness: .57 }),
+    leather: new T.MeshStandardMaterial({ color: '#29221a', roughness: .88 }),
+    hole: new T.MeshBasicMaterial({ map: lining }),
+    sight: new T.MeshStandardMaterial({ color: '#f4dc9d', roughness: .37, metalness: .22 }),
+    shadow,
+  };
+}
+// Saturated resin pigments; each stripe uses the same color as its solid partner.
+const colors = ['#f1eadb', '#dfa209', '#0b4199', '#a81120', '#542184', '#df590c', '#075b3d', '#602030', '#100f14'];
+export const ballColor = (id: number) => colors[id > 8 ? id - 8 : id];
+// Printed numbers rotate with the sphere; the hovered ball instead uses a plain body and an upright label.
+export function ballMaterial(id: number, numbers = false) {
+  const map = surface(1024, 512, c => {
+    const color = ballColor(id);
+    c.fillStyle = id > 8 ? '#eee9db' : color; c.fillRect(0, 0, 1024, 512);
+    if (id > 8) { c.fillStyle = color; c.fillRect(0, 130, 1024, 252); }
+    if (numbers && id) for (const x of [256, 768]) {
+      c.save(); c.translate(x, 256);
+      c.fillStyle = 'rgba(18,16,10,.5)'; c.beginPath(); c.arc(0, 0, 71, 0, 2 * Math.PI); c.fill();
+      c.fillStyle = '#fff7e6'; c.beginPath(); c.arc(0, 0, 65, 0, 2 * Math.PI); c.fill();
+      c.fillStyle = '#191813'; c.font = 'bold 86px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(id), 0, 4); c.restore();
+    }
+  });
+  // A softer resin reflection under a tighter polish catches the room lights
+  // without making the pigments look metallic.
+  return new T.MeshPhysicalMaterial({
+    map, roughness: .20, ior: 1.57, specularIntensity: .9,
+    clearcoat: 1, clearcoatRoughness: .085,
+  });
+}
+// Camera-facing number sticker. The sphere texture carries only the solid/stripe
+// color; the digit rides on top of the ball so it stays readable at any spin.
+export function numberTexture(id: number) {
+  return surface(128, 128, c => {
+    c.translate(64, 64);
+    c.fillStyle = 'rgba(18,16,10,.55)'; c.beginPath(); c.arc(0, 0, 62, 0, 2 * Math.PI); c.fill();
+    c.fillStyle = '#fff7e6'; c.beginPath(); c.arc(0, 0, 56, 0, 2 * Math.PI); c.fill();
+    c.fillStyle = '#191813'; c.font = 'bold 74px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(id), 0, 3);
+  });
+}
