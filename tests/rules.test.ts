@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { D, FOOT, HEAD, legalPlacement, vec } from '../src/table/geometry';
 import type { ShotEvent } from '../src/physics/simulation';
 import { adjudicate, Match, targets, type Situation } from '../src/rules/match';
-import { distanceBonus, rackScores, scoreRun } from '../src/rules/scoring';
+import { distanceBonus, rackScores, scoreRun, scoreRunBreakdown } from '../src/rules/scoring';
 const hit = (b: number): ShotEvent => ({ kind: 'ball', a: 0, b, time: 0 });
 const drop = (ball: number): ShotEvent => ({ kind: 'pocket', ball, pocket: 0, time: 1 });
 const rail = (ball: number): ShotEvent => ({ kind: 'rail', ball, time: .5 });
@@ -100,8 +100,10 @@ it('uses the pre-shot gap to the first hit once per scoring shot, exempting the 
   match.sim.balls[2].pocket = match.sim.balls[3].pocket = 0;
   match.sim.events.push(hit(1), hit(2), drop(3), drop(2));
   expect(match.tick()).toBe(true);
-  expect(match.pocketRuns[0].distanceBonus).toBe(60);
-  expect(scoreRun(match.pocketRuns[0])).toBe(510);
+  const breakdown = scoreRunBreakdown(match.pocketRuns[0]);
+  expect(breakdown.balls.map(({ ball, points }) => [ball, points])).toEqual([[4, 100], [3, 175], [2, 175]]);
+  expect(breakdown.distance).toBe(60);
+  expect(breakdown.total).toBe(510);
 
   match.sim.put(1, vec(.5 + D));
   finishShot(match, hit(1), drop(5), drop(0));

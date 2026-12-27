@@ -475,6 +475,10 @@ for (const [mode, title, action] of [
     await page.getByLabel('Table style').selectOption('random');
     await page.getByLabel('Ball style').selectOption('random');
   }
+  if (mode === 'free') {
+    await page.setViewportSize({ width: 390, height: 380 });
+    await page.getByLabel('Ball style').selectOption('neon');
+  }
   const muted = mode === 'eight';
   if (muted) await page.getByRole('checkbox', { name: 'Sound effects' }).uncheck();
   await page.evaluate(async () => {
@@ -511,6 +515,25 @@ for (const [mode, title, action] of [
   const stage = page.locator('#stage'), canvas = stage.locator('canvas');
   const banner = page.getByRole('dialog', { name: title });
   await expect(banner).toBeVisible();
+  const recap = banner.getByRole('list', { name: 'Balls sunk & points' });
+  const balls = recap.locator('.pocket-ball'), points = recap.locator('.run-points');
+  if (mode === 'free') {
+    await expect(balls).toHaveText(Array.from({ length: 15 }, (_, i) => String(i + 1)));
+    await expect(points).toHaveText('2,550 pts');
+    await expect(recap.locator('.pocket-run-balls small').last()).toHaveText('+175 pts');
+    await expect(balls.first().locator('b')).toHaveCSS('background-color', 'rgb(33, 25, 54)');
+    expect(await banner.evaluate(dialog => dialog.scrollHeight > dialog.clientHeight)).toBe(true);
+    await balls.last().scrollIntoViewIfNeeded();
+    await expect(balls.last()).toBeInViewport();
+  } else if (mode === 'eight') {
+    await expect(balls).toHaveText(['8', '8']);
+    await expect(recap.getByText('Respotted')).toBeVisible();
+    await expect(points).toHaveText(['0 pts', '0 pts']);
+  } else {
+    await expect(balls).toHaveText('9');
+    await expect(recap.locator('.pocket-run-balls small')).toHaveText('+100 pts');
+    await expect(banner.getByText('Player 1: 100 pts · Player 2: 0 pts')).toBeVisible();
+  }
   const html = page.locator('html');
   if (muted) await expect(html).not.toHaveAttribute('data-sounds');
   else await expect(html).toHaveAttribute('data-sounds', ' 0.042 0.560');

@@ -84,6 +84,8 @@
 }
 #victory {
   inline-size: min(32rem, calc(100% - 2rem));
+  max-block-size: calc(100% - 1.5rem);
+  overflow: auto;
   padding: clamp(1.25rem, 5vw, 2.75rem);
   border: 1px solid var(--gold);
   border-radius: 18px;
@@ -121,6 +123,11 @@
 .victory-actions button:hover { background: #414837; }
 .victory-actions .victory-primary { background: var(--gold); color: #282419; }
 .victory-actions .victory-primary:hover { background: #ffdf9f; }
+.victory-recap { border-block-start: 1px solid #e8c89055; margin-block-start: 1.25rem; padding-block-start: 1rem; text-align: start; }
+.victory-recap h2 { margin-block-end: .5rem; color: var(--gold); font-size: .78rem; font-family: inherit; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+#recap-players { margin-block-end: .55rem; font-size: .8rem; }
+.victory-recap .pocket-run-balls > li { flex-direction: column; flex-wrap: nowrap; gap: .2rem; }
+.victory-recap .pocket-run-balls small { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: no-preference) {
   #victory[open] {
     transition: opacity 260ms ease-out, transform 260ms ease-out;
@@ -141,8 +148,8 @@
 .pocket-history { border-block-start: 1px solid var(--line); padding: 10px 17px 13px; background: #191c17; }
 .pocket-history-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-block-end: 6px; }
 .pocket-history h3 { margin: 0; font-size: .75rem; color: var(--gold); letter-spacing: .1em; text-transform: uppercase; }
-#pocket-empty { font-size: .78rem; color: var(--muted); }
-#pocket-list, .pocket-run-balls { display: flex; flex-wrap: wrap; gap: 7px; list-style: none; padding: 0; margin: 0; }
+.pocket-empty { font-size: .78rem; color: var(--muted); }
+.pocket-runs, .pocket-run-balls { display: flex; flex-wrap: wrap; gap: 7px; list-style: none; padding: 0; margin: 0; }
 .pocket-run { max-inline-size: 100%; padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: 8px; background: #20241e; }
 .pocket-run p { margin-block-end: 5px; color: var(--muted); font-size: .7rem; font-weight: 700; }
 .pocket-run.is-streak { border-color: #98764a; background: #29231b; }

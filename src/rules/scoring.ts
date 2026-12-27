@@ -12,21 +12,25 @@ export function distanceBonus(gapMeters: number) {
   return Math.min(MAX_DISTANCE_BONUS, Math.max(0, steps * DISTANCE_STEP_POINTS));
 }
 
-export function scoreRun(run: PocketRun) {
-  if (!run.scoring) return 0;
-  let points = run.distanceBonus ?? 0, previous: number | undefined;
-  for (const { ball, respotted } of run.balls) {
+export function scoreRunBreakdown(run: PocketRun) {
+  const distance = run.scoring ? run.distanceBonus ?? 0 : 0;
+  let total = distance, previous: number | undefined;
+  const balls = run.balls.map(({ ball, respotted }) => {
     // A ball returned to play is neither a scoring ball nor part of a sequence.
-    if (respotted) continue;
-    points += BALL_POINTS;
+    if (!run.scoring || respotted) return { ball, respotted, points: 0 };
+    let points = BALL_POINTS;
     if (previous !== undefined) {
       points += RUN_BONUS;
       if (Math.abs(ball - previous) === 1) points += SEQUENCE_BONUS;
     }
     previous = ball;
-  }
-  return points;
+    total += points;
+    return { ball, respotted, points };
+  });
+  return { balls, distance, total };
 }
+
+export function scoreRun(run: PocketRun) { return scoreRunBreakdown(run).total; }
 
 export function rackScores(runs: readonly PocketRun[]) {
   const players: [number, number] = [0, 0];

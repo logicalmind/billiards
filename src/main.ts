@@ -4,7 +4,7 @@ import { TableScene } from './render/table-scene';
 import { ballColor, ballStyleIds, ballStylePreference, ballStyles, randomBallStyle, type BallStyle } from './render/ball-styles';
 import { randomTableStyle, tableStyleIds, tableStylePreference, tableStyles } from './render/table-styles';
 import { Match, targets, type MatchFormat } from './rules/match';
-import { BALL_POINTS, RUN_BONUS, SEQUENCE_BONUS, DISTANCE_STEP_CM, DISTANCE_STEP_POINTS, MAX_DISTANCE_BONUS, rackScores, scoreRun } from './rules/scoring';
+import { BALL_POINTS, RUN_BONUS, SEQUENCE_BONUS, DISTANCE_STEP_CM, DISTANCE_STEP_POINTS, MAX_DISTANCE_BONUS, rackScores, scoreRunBreakdown } from './rules/scoring';
 import { FixedClock, type Shot } from './physics/simulation';
 import { spinContactSpeed } from './physics/cloth';
 import { aimAt, autoAim, boundPlacement, dragSurface, spinControl } from './input/shot-controls';
@@ -45,7 +45,7 @@ ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`
 <p>Scores update after each shot. In two-player games, the current score is the higher of the two scores. Each game mode and solo challenge saves a separate best score in this browser.</p></details>
 </div>
 <div class="pocket-history"><div class="pocket-history-header"><h3 id="pocket-title">Balls sunk</h3><p id="streaks" class="streaks" role="status"></p></div>
-<p id="pocket-empty">No balls sunk yet.</p><ol id="pocket-list" role="list" aria-labelledby="pocket-title" hidden></ol></div></section>
+<p class="pocket-empty" id="pocket-empty">No balls sunk yet.</p><ol class="pocket-runs" id="pocket-list" role="list" aria-labelledby="pocket-title" hidden></ol></div></section>
 <aside class="console" aria-label="Shot controls"><header><p class="eyebrow">AT THE TABLE</p><h2>Shot controls</h2></header>
 <div class="control-block power-block"><div class="row"><label for="power">Power</label><output id="power-value" for="power">55%</output></div><input id="power" type="range" min="3" max="100" value="55"><div class="scale-labels"><span>SOFT</span><span>BREAK</span></div></div>
 <div class="control-block"><div class="row"><span>Tip position</span><button id="center-tip" class="quiet" type="button">Center</button></div>
@@ -69,7 +69,10 @@ ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`
 <form class="victory-actions" method="dialog">
 <button class="victory-primary" type="submit" value="rerack" autofocus>Re-rack</button>
 <button type="submit" value="close">Close</button>
-</form></dialog>
+</form>
+<div class="victory-recap"><h2 id="recap-title">Balls sunk &amp; points</h2><p id="recap-players" hidden></p>
+<p class="pocket-empty" id="recap-empty">No object balls were pocketed.</p><ol class="pocket-runs" id="recap-list" role="list" aria-labelledby="recap-title" hidden></ol></div>
+</dialog>
 <footer class="site-footer"><span>A TOP-DOWN POOL SIMULATOR</span><details><summary>How to play</summary><div class="help"><p><strong>Aim</strong> by clicking, tapping, or dragging on the table, or use the fine-aim buttons. Your aim stays put when you move to the shot controls. Scroll over the table to zoom in or back out. Set Power and choose a tip position for sidespin, follow, or draw. Then take the shot.</p><p><strong>8-ball:</strong> The break leaves groups open. The first group ball pocketed on a legal shot assigns groups. Clear your group before pocketing the 8. The break 8 is respotted. No called pockets.</p><p><strong>9-ball:</strong> Hit the lowest ball first. A legal 9 wins. No push-outs or three-foul loss.</p><p><strong>Solo challenges:</strong> In 8-Ball, clear one group or all 14 balls before sinking the 8, depending on the format. Solo 9-Ball uses the same lowest-ball-first rule as two-player 9-Ball. A foul ends the solo run; a legal miss only ends the streak.</p><p><strong>Match fouls:</strong> Scratches, wrong first contact, and no pocket or rail after contact give the other player ball-in-hand in two-player games. A dry break needs four distinct object balls to reach a rail.</p><p><strong>Free play:</strong> Practice solo without fouls. After a scratch, place the cue ball anywhere legal.</p></div></details></footer>`;
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => el<HTMLInputElement>(id);
@@ -108,7 +111,7 @@ function applyTableStyle() {
 function applyBallStyle() {
   scene?.setBallStyle(activeBallStyle);
   const style: BallStyle = ballStyles[activeBallStyle];
-  const css = pocketList.style;
+  const css = app.style;
   if (ballLabel.textContent !== style.name) ballLabel.textContent = style.name;
   for (let id = 1; id <= 15; id++) css.setProperty(`--ball-${id}`, ballColor(style, id));
   css.setProperty('--ball-cap', style.cap);
@@ -196,43 +199,47 @@ function syncScoreboard() {
     : rack < bestScore ? `${formatPoints(bestScore - rack)} points behind your best.`
     : newBestThisRack ? 'New personal best!' : 'Personal best matched.';
   setText(el('score-comparison'), comparison);
-  return { rack, bestScore, comparison };
+  return { players, rack, bestScore, comparison };
 }
-function syncPocketHistory() {
-  const list = pocketList, solo = match.solo;
+function renderPocketRuns(list: HTMLElement, empty: HTMLElement, itemized = false) {
+  const solo = match.solo;
   list.hidden = match.pocketRuns.length === 0;
-  el('pocket-empty').hidden = !list.hidden;
+  empty.hidden = !list.hidden;
   list.replaceChildren(...match.pocketRuns.map((run, index) => {
-    const { balls, player, scoring } = run;
+    const { player, scoring } = run;
+    const { balls, distance, total } = scoreRunBreakdown(run);
     const group = document.createElement('li'), label = document.createElement('p'), order = document.createElement('ol');
     const streak = scoring && balls.length > 1;
     group.className = streak ? 'pocket-run is-streak' : 'pocket-run';
-    label.id = `pocket-run-label-${index}`;
+    label.id = `${list.id}-run-${index}`;
     label.textContent = `${solo ? '' : `Player ${player + 1} · `}${streak ? `${balls.length} in a row` : scoring ? '1 ball' : 'No streak credit'}`;
     order.className = 'pocket-run-balls';
     order.setAttribute('role', 'list');
     order.setAttribute('aria-labelledby', label.id);
-    for (const { ball, respotted } of balls) {
+    for (const { ball, respotted, points } of balls) {
       const entry = document.createElement('li'), chip = document.createElement('span'), number = document.createElement('b');
       chip.className = ball > 8 ? 'pocket-ball stripe' : 'pocket-ball';
       chip.style.setProperty('--ball-color', `var(--ball-${ball})`);
       number.textContent = String(ball);
       chip.append(number); entry.append(chip);
-      if (respotted) {
+      if (respotted || itemized) {
         const note = document.createElement('small');
-        note.textContent = 'Respotted'; entry.append(note);
+        note.textContent = respotted ? 'Respotted' : `${points ? '+' : ''}${formatPoints(points)} pts`;
+        entry.append(note);
       }
       order.append(entry);
     }
     const points = document.createElement('span');
     points.className = 'run-points';
-    const distance = run.distanceBonus ? ` · +${formatPoints(run.distanceBonus)} for distance` : '';
-    points.textContent = `${formatPoints(scoreRun(run))} pts${distance}`;
+    points.textContent = `${formatPoints(total)} pts${distance ? ` · +${formatPoints(distance)} for distance` : ''}`;
     group.append(label, order, points);
     return group;
   }));
+}
+function syncPocketHistory() {
+  renderPocketRuns(pocketList, el('pocket-empty'));
   const badge = el('streaks'), active = match.activePocketRun;
-  const text = active && active.balls.length > 1 ? `${solo ? '' : `Player ${active.player + 1}: `}${active.balls.length}-ball streak` : '';
+  const text = active && active.balls.length > 1 ? `${match.solo ? '' : `Player ${active.player + 1}: `}${active.balls.length}-ball streak` : '';
   if (badge.textContent !== text) badge.textContent = text;
 }
 function restart(mode: Mode) {
@@ -367,7 +374,7 @@ function shotEnded() {
   if (match.phase === 'place') placement = match.suggest() ?? vec();
   else if (match.phase === 'aim') angle = autoAim(match, angle);
   sync(); syncPocketHistory();
-  const { rack, bestScore, comparison } = syncScoreboard();
+  const { players, rack, bestScore, comparison } = syncScoreboard();
   if (match.phase === 'over') {
     el('victory-title').textContent = match.failed ? 'Solo Run Over' : match.solo || match.winner === undefined ? 'You Win!' : `Player ${match.winner + 1} Wins!`;
     el('victory-emblem').hidden = match.failed;
@@ -375,6 +382,10 @@ function shotEnded() {
     result.textContent = match.failed ? match.message : '';
     result.hidden = !match.failed;
     el('victory-score').textContent = `Rack score: ${formatPoints(rack)} · ${matchName(match)} best: ${formatPoints(bestScore)}. ${comparison}`;
+    const recapPlayers = el('recap-players');
+    recapPlayers.hidden = match.solo;
+    if (!match.solo) recapPlayers.textContent = `Player 1: ${formatPoints(players[0])} pts · Player 2: ${formatPoints(players[1])} pts`;
+    renderPocketRuns(el('recap-list'), el('recap-empty'), true);
     victory.showModal();
     if (!match.failed) sounds.celebrate();
   } else if (moveFocus) {
