@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { TableStyle } from './table-styles';
+import { ballColor, ballStyles, type BallStyle } from './ball-styles';
 
 function surface(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
@@ -61,14 +62,10 @@ export function shadowTexture() {
     c.fillStyle = g; c.fillRect(0, 0, 128, 128);
   });
 }
-// Saturated resin pigments; each stripe uses the same color as its solid partner.
-const colors = ['#f1eadb', '#dfa209', '#0b4199', '#a81120', '#542184', '#df590c', '#075b3d', '#602030', '#100f14'];
-export const ballColor = (id: number) => colors[id > 8 ? id - 8 : id];
-
 function cueBallTexture() {
   const width = 512, height = 256;
   return surface(width, height, c => {
-    c.fillStyle = ballColor(0);
+    c.fillStyle = '#f1eadb';
     c.fillRect(0, 0, width, height);
     const image = c.getImageData(0, 0, width, height), pixels = image.data;
     const columns = Array.from({ length: width }, (_, x) => {
@@ -95,33 +92,38 @@ function cueBallTexture() {
   });
 }
 
-// Printed dots and numbers rotate with the sphere. A hovered object ball gets an upright label.
-export function ballMaterial(id: number, numbers = false) {
-  const map = id === 0 ? cueBallTexture() : surface(1024, 512, c => {
-    const color = ballColor(id);
-    c.fillStyle = id > 8 ? '#eee9db' : color; c.fillRect(0, 0, 1024, 512);
-    if (id > 8) { c.fillStyle = color; c.fillRect(0, 130, 1024, 252); }
-    if (numbers && id) for (const x of [256, 768]) {
-      c.save(); c.translate(x, 256);
-      c.fillStyle = 'rgba(18,16,10,.5)'; c.beginPath(); c.arc(0, 0, 71, 0, 2 * Math.PI); c.fill();
-      c.fillStyle = '#fff7e6'; c.beginPath(); c.arc(0, 0, 65, 0, 2 * Math.PI); c.fill();
-      c.fillStyle = '#191813'; c.font = 'bold 86px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(id), 0, 4); c.restore();
-    }
-  });
-  // A softer resin reflection under a tighter polish catches the room lights
-  // without making the pigments look metallic.
+function resin(map: T.Texture, style: BallStyle) {
   return new T.MeshPhysicalMaterial({
-    map, roughness: .20, ior: 1.57, specularIntensity: .9,
-    clearcoat: 1, clearcoatRoughness: .085,
+    map, roughness: style.roughness, ior: 1.57, specularIntensity: .9,
+    clearcoat: style.clearcoat, clearcoatRoughness: .085,
   });
 }
-// Camera-facing number sticker. The sphere texture carries only the solid/stripe
-// color; the digit rides on top of the ball so it stays readable at any spin.
-export function numberTexture(id: number) {
-  return surface(128, 128, c => {
-    c.translate(64, 64);
-    c.fillStyle = 'rgba(18,16,10,.55)'; c.beginPath(); c.arc(0, 0, 62, 0, 2 * Math.PI); c.fill();
-    c.fillStyle = '#fff7e6'; c.beginPath(); c.arc(0, 0, 56, 0, 2 * Math.PI); c.fill();
-    c.fillStyle = '#191813'; c.font = 'bold 74px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(id), 0, 3);
+export function cueBallMaterial() { return resin(cueBallTexture(), ballStyles.classic); }
+function drawBadge(c: CanvasRenderingContext2D, id: number, style: BallStyle, radius: number) {
+  c.fillStyle = 'rgba(18,16,10,.55)'; c.beginPath(); c.arc(0, 0, radius + 6, 0, 2 * Math.PI); c.fill();
+  c.fillStyle = style.badge; c.beginPath(); c.arc(0, 0, radius, 0, 2 * Math.PI); c.fill();
+  c.fillStyle = style.ink; c.font = `bold ${Math.round(radius * 1.32)}px ${style.serif ? 'Georgia' : 'Arial'}`;
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(id), 0, Math.round(radius * .055));
+}
+// Printed numbers rotate with the sphere. A hovered ball gets an upright label.
+export function ballMaterial(id: number, style: BallStyle, numbers = false) {
+  const map = surface(1024, 512, c => {
+    const pigment = ballColor(style, id), striped = id > 8;
+    c.fillStyle = striped ? style.cap : pigment; c.fillRect(0, 0, 1024, 512);
+    if (striped) {
+      const edge = Math.round(512 * style.stripeInset), span = 512 - 2 * edge;
+      if (style.stripeEdge) {
+        c.fillStyle = style.stripeEdge; c.fillRect(0, edge - 5, 1024, span + 10);
+      }
+      c.fillStyle = pigment; c.fillRect(0, edge, 1024, span);
+    }
+    if (numbers) for (const x of [256, 768]) {
+      c.save(); c.translate(x, 256); drawBadge(c, id, style, 65); c.restore();
+    }
   });
+  return resin(map, style);
+}
+// Camera-facing number sticker to keep the digit readable when hovering.
+export function numberTexture(id: number, style: BallStyle) {
+  return surface(128, 128, c => { c.translate(64, 64); drawBadge(c, id, style, 56); });
 }

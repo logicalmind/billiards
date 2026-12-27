@@ -5,7 +5,8 @@ import { D, HEAD, FOOT, HALF_X, HALF_Y, R, add, dot, length, pockets, rails, sca
 import { MAX_PREVIEW_IMPACTS, objectDirection, traceAim, traceAimPath, traceShotInteractions, type AimSegment } from '../physics/aim-guide';
 import { atRest, type Ball } from '../physics/cloth';
 import type { Shot } from '../physics/simulation';
-import { ballMaterial, numberTexture, shadowTexture, tableMaterials } from './materials';
+import { ballMaterial, cueBallMaterial, numberTexture, shadowTexture, tableMaterials } from './materials';
+import { ballStyles, type BallStyleId } from './ball-styles';
 import { tableStyles, type TableStyleId } from './table-styles';
 
 const wx = HALF_X + .152, wy = HALF_Y + .149;
@@ -67,7 +68,16 @@ export class TableScene {
   private marker = new T.Mesh(new T.RingGeometry(R * 1.11, R * 1.24, 40), new T.MeshBasicMaterial({ transparent: true, opacity: .9 }));
   private preview = new T.Mesh(new T.SphereGeometry(R, 24, 16), new T.MeshPhysicalMaterial({ transparent: true, opacity: .78 }));
   private lastStill = '';
-  private nodes: { mesh: T.Mesh; shadow: T.Mesh; label?: T.Mesh; rest: T.Material; spin: T.Material; ref?: Ball; drop?: number }[] = [];
+  private nodes: {
+    mesh: T.Mesh<T.BufferGeometry, T.MeshPhysicalMaterial>;
+    shadow: T.Mesh;
+    label?: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
+    rest: T.MeshPhysicalMaterial;
+    spin: T.MeshPhysicalMaterial;
+    ref?: Ball;
+    drop?: number;
+  }[] = [];
+  private ballStyleId: BallStyleId;
   private table?: T.Group;
   private styleId?: TableStyleId;
   setStyle(id: TableStyleId) {
@@ -132,7 +142,25 @@ export class TableScene {
     this.styleId = id;
     this.lastStill = '';
   }
-  constructor(holder: HTMLElement, style: TableStyleId = 'classic') {
+  setBallStyle(id: BallStyleId) {
+    if (id === this.ballStyleId) return;
+    const style = ballStyles[id];
+    // Swap only the object-ball finishes. Meshes, spin and the dotted cue ball stay put.
+    for (let i = 1; i < this.nodes.length; i++) {
+      const node = this.nodes[i], { rest, spin } = node;
+      node.rest = ballMaterial(i, style);
+      node.spin = ballMaterial(i, style, true);
+      node.mesh.material = node.mesh.material === rest ? node.rest : node.spin;
+      for (const material of [rest, spin]) { material.map?.dispose(); material.dispose(); }
+      if (node.label) {
+        node.label.material.map?.dispose();
+        node.label.material.map = numberTexture(i, style);
+      }
+    }
+    this.ballStyleId = id;
+    this.lastStill = '';
+  }
+  constructor(holder: HTMLElement, style: TableStyleId = 'classic', ballStyle: BallStyleId = 'classic') {
     this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
     this.canvas = this.renderer.domElement;
     this.canvas.setAttribute('aria-label', 'Pool table'); this.canvas.setAttribute('aria-hidden', 'true');
@@ -175,11 +203,13 @@ export class TableScene {
     });
     this.scene.add(this.cue, this.guide, this.ricochetGuide, this.ricochetContact, this.objectGuides, this.impactMarkers, this.collisionArrow, this.marker, this.preview);
     const sphere = new T.SphereGeometry(R, 32, 24), shade = new T.PlaneGeometry(.105, .096), sticker = new T.PlaneGeometry(D * .62, D * .62);
-    const put = meshPlacer(this.scene), shadowMap = shadowTexture();
+    const put = meshPlacer(this.scene), shadowMap = shadowTexture(), finish = ballStyles[ballStyle];
+    this.ballStyleId = ballStyle;
     for (let id = 0; id <= 15; id++) {
       // Object balls can swap their printed number for the hover label. The cue
       // ball always uses the same dotted surface, including its placement preview.
-      const rest = ballMaterial(id), spin = id === 0 ? rest : ballMaterial(id, true);
+      const rest = id === 0 ? cueBallMaterial() : ballMaterial(id, finish);
+      const spin = id === 0 ? rest : ballMaterial(id, finish, true);
       if (id === 0) {
         this.preview.material.map = rest.map;
         this.preview.quaternion.copy(cueRestOrientation);
@@ -188,7 +218,7 @@ export class TableScene {
       const shadow = put(shade, new T.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false }), 0, 0, .0015);
       // Flat camera-facing sticker above the ball top; the fixed top-down camera
       // never needs it rotated, and tone mapping is off so digits stay crisp.
-      const label = id ? put(sticker, new T.MeshBasicMaterial({ map: numberTexture(id), transparent: true, depthWrite: false, toneMapped: false }), 0, 0, 2 * R + .003) : undefined;
+      const label = id ? put(sticker, new T.MeshBasicMaterial({ map: numberTexture(id, finish), transparent: true, depthWrite: false, toneMapped: false }), 0, 0, 2 * R + .003) : undefined;
       this.nodes.push({ mesh, shadow, label, rest, spin });
     }
     const observer = new ResizeObserver(() => this.resize(holder)); observer.observe(holder); this.resize(holder);

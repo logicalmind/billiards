@@ -35,6 +35,38 @@ test('changes and remembers the table style without replacing the canvas', async
   await expect(active).not.toBeEmpty();
 });
 
+test('applies and remembers ball styles independently of the table', async ({ page }) => {
+  const style = page.getByLabel('Ball style'), table = page.getByLabel('Table style');
+  const active = page.locator('#ball-label'), canvas = page.locator('#stage canvas');
+  await expect(style).toHaveValue('classic');
+  await table.selectOption('slate');
+  await page.getByLabel('Power').fill('37');
+  const classic = await canvas.screenshot();
+  await style.selectOption('neon');
+  await expect(active).toHaveText('Neon Arcade');
+  expect((await canvas.screenshot()).equals(classic)).toBe(false);
+  await expect(page.getByLabel('Power')).toHaveValue('37');
+  await expect(table).toHaveValue('slate');
+  await page.getByRole('button', { name: 'New rack' }).click();
+  await expect(active).toHaveText('Neon Arcade');
+  await page.reload();
+  await expect(style).toHaveValue('neon');
+  await expect(active).toHaveText('Neon Arcade');
+
+  await style.selectOption('random');
+  await expect(active).not.toHaveText('Neon Arcade');
+  const first = await active.textContent();
+  await page.getByRole('button', { name: 'New rack' }).click();
+  await expect(active).not.toHaveText(first!);
+  const second = await active.textContent();
+  await page.locator('[data-mode=eight]').click();
+  await expect(active).not.toHaveText(second!);
+  await expect(table).toHaveValue('slate');
+  await page.reload();
+  await expect(style).toHaveValue('random');
+  await expect(active).not.toBeEmpty();
+});
+
 test('plays a break in both match modes and takes a free-play shot', async ({ page }) => {
   const stage = page.locator('#stage');
   for (const mode of ['eight', 'nine'] as const) {
@@ -299,6 +331,10 @@ test('groups pocketed balls in order and counts combos individually', async ({ p
   await shoot.click();
   await expect(balls).toHaveText(['12', '4']);
   await expect(streak).toHaveText('2-ball streak');
+  await page.getByLabel('Ball style').selectOption('neon');
+  await expect(balls).toHaveText(['12', '4']);
+  await expect(balls.first().locator('b')).toHaveCSS('background-color', 'rgb(33, 25, 54)');
+  await expect(streak).toHaveText('2-ball streak');
   await shoot.click();
   await expect(balls).toHaveText(['12', '4', '2']);
   await expect(streak).toHaveText('3-ball streak');
@@ -319,7 +355,10 @@ for (const [mode, title, action] of [
   ['nine', 'Player 1 Wins!', 'Re-rack'],
 ] as const) test(`shows and dismisses the ${mode} victory banner`, async ({ page }) => {
   await page.evaluate(recordSoundStarts);
-  if (action === 'Re-rack') await page.getByLabel('Table style').selectOption('random');
+  if (action === 'Re-rack') {
+    await page.getByLabel('Table style').selectOption('random');
+    await page.getByLabel('Ball style').selectOption('random');
+  }
   const muted = mode === 'eight';
   if (muted) await page.getByRole('checkbox', { name: 'Sound effects' }).uncheck();
   await page.evaluate(async () => {
@@ -360,14 +399,15 @@ for (const [mode, title, action] of [
   if (muted) await expect(html).not.toHaveAttribute('data-sounds');
   else await expect(html).toHaveAttribute('data-sounds', ' 0.042 0.560');
   await expect(canvas).toHaveAttribute('data-table-balls', '0');
-  const active = page.locator('#table-label');
-  const styleBefore = await active.textContent();
+  const active = page.locator('#table-label'), activeBalls = page.locator('#ball-label');
+  const styleBefore = await active.textContent(), ballsBefore = await activeBalls.textContent();
   if (action === 'Escape') await page.keyboard.press('Escape');
   else await banner.getByRole('button', { name: action }).click();
   await expect(banner).toBeHidden();
   if (!muted) await expect(html).toHaveAttribute('data-sounds', ' 0.042 0.560');
   if (action === 'Re-rack') {
     await expect(active).not.toHaveText(styleBefore!);
+    await expect(activeBalls).not.toHaveText(ballsBefore!);
     await expect(stage).toHaveAttribute('data-phase', 'place');
     await expect(canvas).toHaveAttribute('data-table-balls', '0,1,2,3,4,5,6,7,8,9');
     await expect(page.getByText('No balls sunk yet.')).toBeVisible();

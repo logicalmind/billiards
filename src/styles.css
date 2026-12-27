@@ -1,8 +1,8 @@
 .table-panel { container: pool-table / inline-size; }
 .table-panel .table-header { flex-wrap: wrap; }
 .table-header-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 4px 12px; margin-inline-start: auto; }
-.table-style-field { display: grid; gap: 3px; color: var(--gold); font-size: .78rem; }
-.table-style-field select {
+.appearance-field { display: grid; gap: 3px; color: var(--gold); font-size: .78rem; }
+.appearance-field select {
   min-block-size: 2.25rem;
   border: 1px solid #79745d;
   border-radius: 7px;
@@ -12,8 +12,9 @@
   font: inherit;
   font-size: 1rem;
 }
-@media (pointer: coarse) { .table-style-field select { min-block-size: 48px; } }
-#table-label { text-transform: uppercase; }
+@media (pointer: coarse) { .appearance-field select { min-block-size: 48px; } }
+.appearance-labels { text-transform: uppercase; }
+.appearance-labels i { font-style: normal; }
 .width-toggle {
   display: inline-flex;
   align-items: center;
@@ -135,8 +136,15 @@
 .pocket-run-balls > li { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .pocket-run-balls small { color: var(--muted); font-size: .7rem; }
 .pocket-ball { display: grid; place-items: center; inline-size: 1.85rem; block-size: 1.85rem; border: 1px solid #fff3; border-radius: 50%; background: radial-gradient(circle at 30% 20%, #fff5, transparent 62%), var(--ball-color); }
-.pocket-ball.stripe { background: radial-gradient(circle at 30% 20%, #fff5, transparent 62%), linear-gradient(#e8e0cd 24%, var(--ball-color) 24% 76%, #e8e0cd 76%); }
-.pocket-ball b { display: grid; place-items: center; min-inline-size: 1.1rem; min-block-size: 1.1rem; border-radius: 50%; color: #191813; background: #fff7e6; font-size: .7rem; font-variant-numeric: tabular-nums; }
+.pocket-ball.stripe {
+  --edge: var(--ball-stripe-inset);
+  --end: calc(100% - var(--edge));
+  background: radial-gradient(circle at 30% 20%, #fff5, transparent 62%), linear-gradient(
+    var(--ball-cap) calc(var(--edge) - 2%), var(--ball-stripe-edge) 0 var(--edge),
+    var(--ball-color) 0 var(--end), var(--ball-stripe-edge) 0 calc(var(--end) + 2%), var(--ball-cap) 0
+  );
+}
+.pocket-ball b { display: grid; place-items: center; min-inline-size: 1.1rem; min-block-size: 1.1rem; border-radius: 50%; color: var(--ball-ink); background: var(--ball-badge); font-family: var(--ball-font); font-size: .7rem; font-variant-numeric: tabular-nums; }
 .streaks:not(:empty) { border: 1px solid #98764a; border-radius: 99px; padding: 2px 8px; color: #ffdf9f; background: #352b1f; font-size: .75rem; font-weight: 700; }
 .aim-block .guide-toggle{min-block-size:28px;cursor:pointer}
 .aim-block .extended-preview { min-block-size: 44px; margin-block-start: 2px; }
