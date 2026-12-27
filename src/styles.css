@@ -79,7 +79,7 @@
 }
 [data-full-width] .compact-tools { display: flex; flex-wrap: wrap; gap: .3rem; }
 [data-full-width] .table-footer {
-  grid-template: 'shot shot' 'status rack' 'power power' / minmax(0, 1fr) auto;
+  grid-template: 'shot shot' 'status stop' 'power power' / minmax(0, 1fr) auto;
   gap: .25rem .65rem;
   padding: .4rem .6rem;
 }
@@ -114,11 +114,7 @@
 [data-full-width] .shot-action:has(#place-arrows:not([hidden])) #shoot { justify-content: center; padding-inline: .2rem; line-height: 1.1; text-align: center; }
 [data-full-width] .shot-action:has(#place-arrows:not([hidden])) #shoot [aria-hidden] { display: none; }
 [data-full-width] .aim-feedback { grid-column: 1 / -1; }
-/* Keep the feedback row during the stroke, and let Stop spin reuse the rack slot. */
-[data-full-width] .shot-status { display: contents; }
-[data-full-width] #status { grid-area: status; min-block-size: max(44px, 3lh); line-height: 1.25; }
-[data-full-width] #stop-spin { grid-area: rack; justify-self: end; }
-[data-full-width] .table-footer:has(#stop-spin:not([hidden])) .rack-button { visibility: hidden; }
+[data-full-width] #status { min-block-size: max(44px, 3lh); line-height: 1.25; }
 [data-full-width] .scoreboard { padding: .25rem .6rem; }
 [data-full-width] .scoreboard [role=status] { display: grid; gap: .2rem .85rem; }
 [data-full-width] .score-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: baseline; gap: .2rem .85rem; margin: 0; }
@@ -128,7 +124,7 @@
 }
 [data-full-width] .score-totals dd { font-size: .9rem; }
 @container pool-table (min-width: 63rem) {
-  [data-full-width] .table-footer { grid-template: 'status shot rack power' / minmax(8rem, 1fr) var(--shot-width) auto minmax(16rem, 1fr); }
+  [data-full-width] .table-footer { grid-template: 'status shot stop power' / minmax(8rem, 1fr) var(--shot-width) auto minmax(16rem, 1fr); }
 }
 .compact-tools button, #compact-power > button, .compact-panel header button {
   min-block-size: 44px;
@@ -155,8 +151,9 @@
 .compact-panel::backdrop { background: #0b100ca6; }
 .compact-panel header { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-block-end: .75rem; }
 .compact-panel #appearance-options { gap: .6rem; margin-block-end: .75rem; }
-.table-footer { --shot-width: 18.5rem; display: grid; grid-template: 'shot shot' 'status rack' / minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 13px 17px; }
-.shot-status { grid-area: status; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem; }
+.table-footer { --shot-width: 18.5rem; display: grid; grid-template: 'shot shot' 'status stop' / minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 13px 17px; }
+.shot-status { grid-area: status; }
+.stop-spin-slot { grid-area: stop; display: flex; justify-content: end; min-inline-size: 6rem; min-block-size: 44px; }
 #status { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: #d5d6c7; }
 #status[data-spin-wait] { color: var(--gold); }
 #stop-spin {
@@ -193,10 +190,10 @@
 .aim-feedback { display: grid; place-items: center; min-block-size: 1.15rem; margin-block-start: .25rem; font-size: .75rem; line-height: 1.25; text-align: center; }
 #fine-aim { color: var(--gold); font-variant-numeric: tabular-nums; }
 .shot-action .hint { min-block-size: 0; }
-.rack-button { grid-area: rack; justify-self: end; display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; padding-inline: 12px; white-space: nowrap; border: 1px solid #93774e; border-radius: 7px; background: #373026; color: #ffdf9f; font-size: .82rem; font-weight: 700; }
+.rack-button { display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; padding-inline: 12px; white-space: nowrap; border: 1px solid #545747; border-radius: 7px; background: transparent; color: var(--gold); font-size: .82rem; font-weight: 700; }
 .rack-button:hover:not(:disabled) { background: #4a3d2c; border-color: var(--gold); }
 @container pool-table (min-width: 34rem) {
-  .table-footer { grid-template: 'status shot rack' / minmax(0, 1fr) var(--shot-width) minmax(0, 1fr); }
+  .table-footer { grid-template: 'status shot stop' / minmax(0, 1fr) var(--shot-width) minmax(0, 1fr); }
 }
 #victory {
   inline-size: min(32rem, calc(100% - 2rem));

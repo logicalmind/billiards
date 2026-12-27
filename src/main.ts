@@ -19,13 +19,13 @@ app.innerHTML = `
 <div class="appearance-field" id="format-field" hidden><label for="match-format">Match format</label><select id="match-format" name="matchFormat" aria-describedby="format-help"></select>
 <p id="format-help">Any foul ends a solo run. Your points stay on the scoreboard.</p></div></div></section>
 <div class="workspace">
-<section class="table-panel" aria-label="Billiards table"><header class="table-header"><div><p class="eyebrow appearance-labels"><b id="table-label" role="status"></b><i aria-hidden="true"> · </i><b id="ball-label" role="status"></b></p><h2 id="match-title">Free play</h2></div><div class="table-header-tools"><div class="tag" id="target"></div><div class="table-view-controls"><label class="width-toggle" for="full-width"><input type="checkbox" id="full-width"> Full width</label><button class="quiet view-reset" id="reset-view" type="button">Reset view</button><div class="compact-tools"><button type="button" data-panel="settings-panel">Settings</button><button type="button" data-panel="history-panel">Balls sunk</button></div></div><div id="appearance-home"><div id="appearance-options"><div class="appearance-field"><label for="table-style">Table style</label><select id="table-style" name="tableStyle">
+<section class="table-panel" aria-label="Billiards table"><header class="table-header"><div><p class="eyebrow appearance-labels"><b id="table-label" role="status"></b><i aria-hidden="true"> · </i><b id="ball-label" role="status"></b></p><h2 id="match-title" tabindex="-1">Free play</h2></div><div class="table-header-tools"><div class="tag" id="target"></div><div class="table-view-controls"><label class="width-toggle" for="full-width"><input type="checkbox" id="full-width"> Full width</label><button class="quiet view-reset" id="reset-view" type="button">Reset view</button><div class="compact-tools"><button type="button" data-panel="settings-panel">Settings</button><button type="button" data-panel="history-panel">Balls sunk</button></div></div><div id="appearance-home"><div id="appearance-options"><div class="appearance-field"><label for="table-style">Table style</label><select id="table-style" name="tableStyle">
 ${tableStyleIds.map(id => `<option value="${id}">${tableStyles[id].name}</option>`).join('')}<option value="random">Random per rack</option></select></div><div class="appearance-field"><label for="ball-style">Ball style</label><select id="ball-style" name="ballStyle">
 ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`).join('')}<option value="random">Random per rack</option></select></div></div></div></div></header>
 <div class="table-stage" id="stage"><p id="graphics-error" hidden role="alert">This table needs WebGL 2. Try a current browser with hardware acceleration enabled.</p></div>
 <footer class="table-footer">
-<div class="shot-status"><p role="status" id="status"><svg class="spin-indicator" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1.8 7.1M20 4v6h-6"/></svg><span id="status-text"></span></p>
-<button type="button" id="stop-spin" hidden>Stop spin</button></div>
+<div class="shot-status"><p role="status" id="status"><svg class="spin-indicator" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1.8 7.1M20 4v6h-6"/></svg><span id="status-text"></span></p></div>
+<div class="stop-spin-slot"><button type="button" id="stop-spin" hidden>Stop spin</button></div>
 <div class="shot-action"><div class="shot-row">
 <button type="button" class="aim-arrow" id="left" aria-label="Aim left">←</button>
 <button id="shoot" class="shoot" type="button"><span>Take shot</span><span aria-hidden="true">↗</span></button>
@@ -33,7 +33,6 @@ ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`
 </div><div id="place-arrows" hidden><button type="button" class="aim-arrow" id="up" aria-label="Move cue ball up">↑</button><button type="button" class="aim-arrow" id="down" aria-label="Move cue ball down">↓</button></div>
 <div class="aim-feedback"><output id="fine-aim" for="left right" hidden>Fine aim: <span>0.000°</span></output></div>
 <p class="hint" id="hint">Click, tap, or drag on the table to aim.</p></div>
-<button id="rack" class="rack-button" type="button"><span aria-hidden="true">↻</span> New rack</button>
 <div id="compact-power"><button id="spin-toggle" type="button" aria-controls="spin-dock" aria-expanded="false">Spin</button></div></footer>
 <section id="spin-dock" aria-label="Spin" hidden></section>
 <div class="scoreboard">
@@ -78,7 +77,7 @@ ${[['settings-panel', 'Settings'], ['history-panel', 'Rack history']].map(([id, 
 <div class="victory-recap"><h2 id="recap-title">Balls sunk &amp; points</h2><p id="recap-players" hidden></p>
 <p class="pocket-empty" id="recap-empty">No object balls were pocketed.</p><ol class="pocket-runs" id="recap-list" role="list" aria-labelledby="recap-title" hidden></ol></div>
 </dialog>
-<footer class="site-footer"><span>A TOP-DOWN POOL SIMULATOR</span><details><summary>How to play</summary><div class="help"><p><strong>Aim</strong> by clicking, tapping, or dragging on the table, or use the fine-aim buttons. Your aim stays put when you move to the shot controls. Scroll over the table to zoom, or select Reset view to return to the whole table. Set Power and choose a tip position for sidespin, follow, or draw. Then take the shot.</p><p><strong>8-ball:</strong> The break leaves groups open. The first group ball pocketed on a legal shot assigns groups. Clear your group before pocketing the 8. The break 8 is respotted. No called pockets.</p><p><strong>9-ball:</strong> Hit the lowest ball first. A legal 9 wins. No push-outs or three-foul loss.</p><p><strong>Solo challenges:</strong> In 8-Ball, clear one group or all 14 balls before sinking the 8, depending on the format. Solo 9-Ball uses the same lowest-ball-first rule as two-player 9-Ball. A foul ends the solo run; a legal miss only ends the streak.</p><p><strong>Match fouls:</strong> Scratches, wrong first contact, and no pocket or rail after contact give the other player ball-in-hand in two-player games. A dry break needs four distinct object balls to reach a rail.</p><p><strong>Free play:</strong> Practice solo without fouls. After a scratch, place the cue ball anywhere legal.</p></div></details></footer>`;
+<footer class="site-footer"><button id="rack" class="rack-button" type="button"><span aria-hidden="true">↻</span> New rack</button><details><summary>How to play</summary><div class="help"><p><strong>Aim</strong> by clicking, tapping, or dragging on the table, or use the fine-aim buttons. Your aim stays put when you move to the shot controls. Scroll over the table to zoom, or select Reset view to return to the whole table. Set Power and choose a tip position for sidespin, follow, or draw. Then take the shot.</p><p><strong>8-ball:</strong> The break leaves groups open. The first group ball pocketed on a legal shot assigns groups. Clear your group before pocketing the 8. The break 8 is respotted. No called pockets.</p><p><strong>9-ball:</strong> Hit the lowest ball first. A legal 9 wins. No push-outs or three-foul loss.</p><p><strong>Solo challenges:</strong> In 8-Ball, clear one group or all 14 balls before sinking the 8, depending on the format. Solo 9-Ball uses the same lowest-ball-first rule as two-player 9-Ball. A foul ends the solo run; a legal miss only ends the streak.</p><p><strong>Match fouls:</strong> Scratches, wrong first contact, and no pocket or rail after contact give the other player ball-in-hand in two-player games. A dry break needs four distinct object balls to reach a rail.</p><p><strong>Free play:</strong> Practice solo without fouls. After a scratch, place the cue ball anywhere legal.</p></div></details></footer>`;
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => el<HTMLInputElement>(id);
 const button = (id: string) => el<HTMLButtonElement>(id);
@@ -297,13 +296,16 @@ formatSelect.onchange = () => {
     restart(mode);
   }
 };
-button('rack').onclick = () => restart(match.mode);
+button('rack').onclick = () => {
+  restart(match.mode);
+  (shoot.disabled ? el('match-title') : shoot).focus();
+};
 victory.addEventListener('close', () => {
   const rerack = victory.returnValue === 'rerack';
   victory.returnValue = '';
   if (rerack) restart(match.mode);
   // A completed shot may have disabled the previously focused control.
-  if (document.activeElement === document.body) (rerack ? shoot : button('rack')).focus();
+  if (document.activeElement === document.body) (rerack ? shoot : el('match-title')).focus({ preventScroll: true });
 });
 power.oninput = () => { el('power-value').textContent = `${power.value}%`; power.setAttribute('aria-valuetext', `${power.value}% power`); }; power.dispatchEvent(new Event('input'));
 const guide = input('guide'), guideLength = input('guide-length'), collisionPointer = input('collision-pointer');

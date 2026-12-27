@@ -256,14 +256,15 @@ test('shows six red cue-ball dots and rotates their surface with sidespin', asyn
 test('centers Take shot and Place cue ball between their arrow buttons', async ({ page }) => {
   const footer = page.locator('.table-footer');
   const canvas = page.locator('#stage canvas');
-  const rack = footer.getByRole('button', { name: 'New rack' });
+  const rack = page.locator('.site-footer').getByRole('button', { name: 'New rack' });
+  await expect(footer.getByRole('button', { name: 'New rack' })).toHaveCount(0);
   const checkPosition = async (name: string, arrowLabel: string) => {
     const action = footer.getByRole('button', { name });
     const left = page.getByRole('button', { name: `${arrowLabel} left` });
     const right = page.getByRole('button', { name: `${arrowLabel} right` });
     await expect(action).toBeVisible();
-    const [table, button, rackButton, leftArrow, rightArrow] = await Promise.all([
-      canvas.boundingBox(), action.boundingBox(), rack.boundingBox(), left.boundingBox(), right.boundingBox(),
+    const [table, button, rackButton, shotFooter, leftArrow, rightArrow] = await Promise.all([
+      canvas.boundingBox(), action.boundingBox(), rack.boundingBox(), footer.boundingBox(), left.boundingBox(), right.boundingBox(),
     ]);
     expect(button!.y).toBeGreaterThanOrEqual(table!.y + table!.height);
     expect(Math.abs(button!.x + button!.width / 2 - (table!.x + table!.width / 2))).toBeLessThan(1);
@@ -275,10 +276,13 @@ test('centers Take shot and Place cue ball between their arrow buttons', async (
       expect(arrow.height).toBeGreaterThanOrEqual(44);
     }
     expect(rackButton!.height).toBeGreaterThanOrEqual(44);
+    expect(rackButton!.y).toBeGreaterThan(shotFooter!.y + shotFooter!.height);
   };
   await checkPosition('Take shot', 'Aim');
   await page.locator('[data-mode=nine]').click();
   await checkPosition('Place cue ball', 'Move cue ball');
+  await rack.click();
+  await expect(footer.getByRole('button', { name: 'Place cue ball' })).toBeFocused();
 });
 
 test('fits the wide table and shot controls without resetting the shot and remembers the layout', async ({ page }) => {
