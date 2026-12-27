@@ -18,7 +18,7 @@ Open the URL printed by Vite. For a static deployment, run `npm run build` and s
 ## Controls
 
 - Click, tap, or drag on the table to aim. Your aim stays put when you move to the shot controls. Use the left and right arrows beside **Take shot** to adjust aim by 0.025° per press. The **Fine aim** readout shows the adjustment since you last aimed on the table or the game auto-aimed. The next shot starts aimed at the lowest remaining ball in 9-ball, the nearest ball in your group in 8-ball (or the 8 once your group is clear), or the nearest object ball in Free play and on an open 8-ball table.
-- Turn on **Full width** above the table to use nearly all the available screen width, with Shot controls below. The browser remembers your choice.
+- Turn on **Full width** above the table for a compact layout that fits the table and shot controls to your screen. Power and fine aim stay beside the shot controls; open **Spin**, **Settings**, or **Balls sunk** when you need them. The browser remembers your choice.
 - Use **Table style** above the table to pick a look. The browser remembers your choice. **Random per rack** picks a different style when you start a new game or re-rack. Styles do not change the physics.
 - **Ball style** independently sets the object balls’ colors, finish, stripes, and number badges. Like the table setting, it saves your choice or can pick a different set each rack. **Balls sunk** matches the selected set; the dotted cue ball stays the same.
 - Scroll up over the table to zoom toward the cursor (up to 3×). Scroll down to return to the full-table view. The view also resets when the cue strikes the ball.

@@ -14,14 +14,14 @@ import type { Mode } from './table/rack';
 const app = document.querySelector<HTMLElement>('#app')!;
 app.innerHTML = `
 <header class="site-header"><div class="brand"><span class="brand-ball" aria-hidden="true">8</span><div>BILLIARDS SIMULATOR<small>EST. FOR THE LOVE OF POOL</small></div></div><span class="header-tag"><i></i> THE PRACTICE ROOM</span></header>
-<section class="intro"><div><p class="eyebrow"><span></span> THE BILLIARDS CLUB</p><h1>Room to <em>play.</em></h1><p class="lede">A proper table, a steady cue, and all the time you need.</p></div>
+<div class="play-shell"><section class="intro"><div><p class="eyebrow"><span></span> THE BILLIARDS CLUB</p><h1>Room to <em>play.</em></h1><p class="lede">A proper table, a steady cue, and all the time you need.</p></div>
 <div class="match-options"><nav class="modes" aria-label="Game mode"><button data-mode="eight" type="button"><b>8</b> 8-Ball</button><button data-mode="nine" type="button"><b>9</b> 9-Ball</button><button data-mode="free" type="button"><b>∞</b> Free play</button></nav>
 <div class="appearance-field" id="format-field" hidden><label for="match-format">Match format</label><select id="match-format" name="matchFormat" aria-describedby="format-help"></select>
 <p id="format-help">Any foul ends a solo run. Your points stay on the scoreboard.</p></div></div></section>
 <div class="workspace">
-<section class="table-panel" aria-label="Billiards table"><header class="table-header"><div><p class="eyebrow appearance-labels"><b id="table-label" role="status"></b><i aria-hidden="true"> · </i><b id="ball-label" role="status"></b></p><h2 id="match-title">Free play</h2></div><div class="table-header-tools"><div class="tag" id="target"></div><label class="width-toggle" for="full-width"><input type="checkbox" id="full-width"> Full width</label><div class="appearance-field"><label for="table-style">Table style</label><select id="table-style" name="tableStyle">
+<section class="table-panel" aria-label="Billiards table"><header class="table-header"><div><p class="eyebrow appearance-labels"><b id="table-label" role="status"></b><i aria-hidden="true"> · </i><b id="ball-label" role="status"></b></p><h2 id="match-title">Free play</h2></div><div class="table-header-tools"><div class="tag" id="target"></div><label class="width-toggle" for="full-width"><input type="checkbox" id="full-width"> Full width</label><div class="compact-tools"><button type="button" data-panel="settings-panel">Settings</button><button type="button" data-panel="history-panel">Balls sunk</button></div><div id="appearance-home"><div id="appearance-options"><div class="appearance-field"><label for="table-style">Table style</label><select id="table-style" name="tableStyle">
 ${tableStyleIds.map(id => `<option value="${id}">${tableStyles[id].name}</option>`).join('')}<option value="random">Random per rack</option></select></div><div class="appearance-field"><label for="ball-style">Ball style</label><select id="ball-style" name="ballStyle">
-${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`).join('')}<option value="random">Random per rack</option></select></div></div></header>
+${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`).join('')}<option value="random">Random per rack</option></select></div></div></div></div></header>
 <div class="table-stage" id="stage"><p id="graphics-error" hidden role="alert">This table needs WebGL 2. Try a current browser with hardware acceleration enabled.</p></div>
 <footer class="table-footer">
 <div class="shot-status"><p role="status" id="status"><svg class="spin-indicator" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1.8 7.1M20 4v6h-6"/></svg><span id="status-text"></span></p>
@@ -33,25 +33,26 @@ ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`
 </div><div id="place-arrows" hidden><button type="button" class="aim-arrow" id="up" aria-label="Move cue ball up">↑</button><button type="button" class="aim-arrow" id="down" aria-label="Move cue ball down">↓</button></div>
 <div class="aim-feedback"><output id="fine-aim" for="left right" hidden>Fine aim: <span>0.000°</span></output></div>
 <p class="hint" id="hint">Click, tap, or drag on the table to aim.</p></div>
-<button id="rack" class="rack-button" type="button"><span aria-hidden="true">↻</span> New rack</button></footer>
+<button id="rack" class="rack-button" type="button"><span aria-hidden="true">↻</span> New rack</button>
+<div id="compact-power"><button type="button" data-panel="spin-panel">Spin</button></div></footer>
 <div class="scoreboard">
 <h3>Scoring</h3>
 <div role="status" aria-atomic="true"><dl class="score-totals">
 <div><dt>Current score</dt><dd id="rack-score">0</dd></div>
 <div><dt id="best-score-label">Free play best</dt><dd id="best-score">0</dd></div>
-</dl><p id="player-scores" hidden></p><p id="score-comparison"></p></div>
-<details class="score-help"><summary>How scoring works</summary>
+</dl><p id="player-scores" hidden></p><div id="score-comparison-home"><p id="score-comparison"></p></div></div>
+<div id="score-help-home"><details class="score-help" id="score-help"><summary>How scoring works</summary>
 <p>Earn ${BALL_POINTS} points for each legally sunk object ball, plus ${RUN_BONUS} for each additional ball in the same run. Add ${SEQUENCE_BONUS} more each time the next ball is one number higher or lower (like 3–4–5 or 5–4–3). Combo shots count in pocket order. A miss, foul, or change of turn ends the run. Respotted balls earn no points.</p>
 <p><strong>Distance bonus:</strong> After the break, a legal shot that sinks a ball earns ${DISTANCE_STEP_POINTS} extra points per full ${DISTANCE_STEP_CM} cm of starting gap between the cue ball and the first ball it hits, up to ${MAX_DISTANCE_BONUS}. The bonus counts once per shot, even on combos.</p>
-<p>Scores update after each shot. In two-player games, the current score is the higher of the two scores. Each game mode and solo challenge saves a separate best score in this browser.</p></details>
+<p>Scores update after each shot. In two-player games, the current score is the higher of the two scores. Each game mode and solo challenge saves a separate best score in this browser.</p></details></div>
 </div>
-<div class="pocket-history"><div class="pocket-history-header"><h3 id="pocket-title">Balls sunk</h3><p id="streaks" class="streaks" role="status"></p></div>
-<p class="pocket-empty" id="pocket-empty">No balls sunk yet.</p><ol class="pocket-runs" id="pocket-list" role="list" aria-labelledby="pocket-title" hidden></ol></div></section>
+<div id="history-home"><div class="pocket-history" id="pocket-history"><div class="pocket-history-header"><h3 id="pocket-title">Balls sunk</h3><p id="streaks" class="streaks" role="status"></p></div>
+<p class="pocket-empty" id="pocket-empty">No balls sunk yet.</p><ol class="pocket-runs" id="pocket-list" role="list" aria-labelledby="pocket-title" hidden></ol></div></div></section>
 <aside class="console" aria-label="Shot controls"><header><p class="eyebrow">AT THE TABLE</p><h2>Shot controls</h2></header>
-<div class="control-block power-block"><div class="row"><label for="power">Power</label><output id="power-value" for="power">100%</output></div><input id="power" type="range" min="3" max="100" value="100"><div class="scale-labels"><span>SOFT</span><span>BREAK</span></div></div>
-<div class="control-block"><div class="row"><span>Tip position</span><button id="center-tip" class="quiet" type="button">Center</button></div>
-<div class="tip-layout"><div class="face" id="face" aria-hidden="true"><i class="face-grid"></i><i class="tip-dot"></i></div><div class="spin-ranges"><label for="side">Side spin</label><input type="range" min="-100" max="100" value="0" id="side"><label for="height">Follow / draw</label><input type="range" min="-100" max="100" value="0" id="height"></div></div></div>
-<div class="control-block aim-block"><p class="row">Aim guides</p>
+<div id="power-home"><div class="control-block power-block" id="power-block"><div class="row"><label for="power">Power</label><output id="power-value" for="power">100%</output></div><input id="power" type="range" min="3" max="100" value="100"><div class="scale-labels"><span>SOFT</span><span>BREAK</span></div></div></div>
+<div id="spin-home"><div class="control-block" id="spin-block"><div class="row"><span>Tip position</span><button id="center-tip" class="quiet" type="button">Center</button></div>
+<div class="tip-layout"><div class="face" id="face" aria-hidden="true"><i class="face-grid"></i><i class="tip-dot"></i></div><div class="spin-ranges"><label for="side">Side spin</label><input type="range" min="-100" max="100" value="0" id="side"><label for="height">Follow / draw</label><input type="range" min="-100" max="100" value="0" id="height"></div></div></div></div>
+<div id="settings-home"><div id="guide-options"><div class="control-block aim-block"><p class="row">Aim guides</p>
 <label class="guide-toggle" for="guide"><input type="checkbox" id="guide" checked> Show aim guide</label>
 <div class="row"><label for="guide-length">Aim line length</label><output id="guide-length-value" for="guide-length">55 cm</output></div>
 <input id="guide-length" type="range" min="10" max="300" step="5" value="55">
@@ -61,9 +62,11 @@ ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`
 <p class="guide-help" id="ricochet-help">A tan ring marks the cue ball at impact. The dotted line shows where it rolls next, if it keeps moving.</p>
 <label class="guide-toggle extended-preview" for="all-collisions"><input type="checkbox" id="all-collisions" aria-describedby="all-collisions-help"> Show all-ball collisions</label>
 <p class="guide-help" id="all-collisions-help">Purple paths show moving object balls. Rings mark predicted ball-to-ball impacts.</p></div>
-<div class="control-block aim-block"><label class="guide-toggle" for="sound-effects"><input type="checkbox" id="sound-effects" checked> Sound effects</label></div>
-</aside></div>
-<dialog id="victory" aria-labelledby="victory-title" aria-describedby="victory-result victory-score">
+<div class="control-block aim-block"><label class="guide-toggle" for="sound-effects"><input type="checkbox" id="sound-effects" checked> Sound effects</label></div></div></div>
+</aside></div></div>
+${[['spin-panel', 'Spin'], ['settings-panel', 'Settings'], ['history-panel', 'Rack history']].map(([id, title]) => `
+<dialog class="compact-panel" id="${id}" closedby="any" aria-labelledby="${id}-title"><header><h2 id="${id}-title">${title}</h2><form method="dialog"><button type="submit" autofocus>Close</button></form></header><div id="${id}-content"></div></dialog>`).join('')}
+<dialog id="victory" closedby="any" aria-labelledby="victory-title" aria-describedby="victory-result victory-score">
 <div class="victory-emblem" id="victory-emblem" aria-hidden="true">✦</div>
 <p class="eyebrow">Rack complete</p><h1 id="victory-title"></h1>
 <p id="victory-result" hidden></p><p id="victory-score"></p>
@@ -137,6 +140,21 @@ function applyBallStyle() {
 applyTableStyle(); applyBallStyle();
 const power = input('power'), shoot = button('shoot'), side = input('side'), height = input('height');
 const victory = el<HTMLDialogElement>('victory');
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  app.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]').forEach(dialog => {
+    const onBackdrop = (event: MouseEvent) => {
+      if (event.target !== dialog) return false;
+      const { top, right, bottom, left } = dialog.getBoundingClientRect();
+      return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+    };
+    let startedOnBackdrop = false;
+    dialog.addEventListener('pointerdown', event => { startedOnBackdrop = onBackdrop(event); });
+    dialog.addEventListener('click', event => {
+      if (startedOnBackdrop && onBackdrop(event)) dialog.close();
+      startedOnBackdrop = false;
+    });
+  });
+}
 const spin = spinControl(el('face'), side, height, button('center-tip'), p => { offset = p; });
 const clock = new FixedClock();
 let previous = new Map(match.sim.balls.map(b => [b.id, b.p]));
@@ -314,7 +332,30 @@ ballSelect.addEventListener('change', () => {
   applyBallStyle();
   savePreference('ballStyle', ballPreference);
 });
-function syncWidth() { app.toggleAttribute('data-full-width', widthToggle.checked); }
+const compactControls = [
+  ['power-block', 'power-home', 'compact-power'], ['spin-block', 'spin-home', 'spin-panel-content'],
+  ['appearance-options', 'appearance-home', 'settings-panel-content'], ['guide-options', 'settings-home', 'settings-panel-content'],
+  ['pocket-history', 'history-home', 'history-panel-content'], ['score-comparison', 'score-comparison-home', 'history-panel-content'],
+  ['score-help', 'score-help-home', 'history-panel-content'],
+];
+function syncWidth() {
+  const compact = widthToggle.checked;
+  app.toggleAttribute('data-full-width', compact);
+  for (const [id, home, destination] of compactControls) {
+    const container = el(compact ? destination : home);
+    if (id === 'power-block') container.prepend(el(id));
+    else container.append(el(id));
+  }
+}
+app.querySelectorAll<HTMLButtonElement>('[data-panel]').forEach(trigger => {
+  const panel = el<HTMLDialogElement>(trigger.dataset.panel!);
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.onclick = () => {
+    // Safari doesn't focus buttons on pointer activation; set the return target explicitly.
+    trigger.focus({ preventScroll: true });
+    panel.showModal();
+  };
+});
 syncWidth();
 widthToggle.addEventListener('change', () => {
   syncWidth();

@@ -281,7 +281,7 @@ test('centers Take shot and Place cue ball between their arrow buttons', async (
   await checkPosition('Place cue ball', 'Move cue ball');
 });
 
-test('widens the table without resetting the shot and remembers the layout', async ({ page }) => {
+test('fits the wide table and shot controls without resetting the shot and remembers the layout', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 950 });
   const table = page.locator('#stage canvas');
   const controls = page.getByRole('complementary', { name: 'Shot controls' });
@@ -296,8 +296,46 @@ test('widens the table without resetting the shot and remembers the layout', asy
   const wide = (await table.boundingBox())!;
   expect(wide.width).toBeGreaterThan(compact.width + 250);
   expect(wide.width).toBeGreaterThan(1500);
-  expect(wide.width / wide.height).toBeCloseTo(1.84, 1);
-  expect((await controls.boundingBox())!.y).toBeGreaterThan(wide.y + wide.height);
+  await expect(controls).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Take shot' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel('Power')).toBeInViewport({ ratio: 1 });
+
+  const spin = page.getByRole('button', { name: 'Spin', exact: true });
+  await spin.click();
+  const spinPanel = page.getByRole('dialog', { name: 'Spin' });
+  await spinPanel.getByLabel('Side spin').fill('25');
+  await spinPanel.getByRole('button', { name: 'Close' }).click();
+  await expect(spin).toBeFocused();
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await expect(settings.getByLabel('Table style')).toBeVisible();
+  await expect(settings.getByLabel('Show aim guide')).toBeVisible();
+  await settings.getByRole('heading', { name: 'Settings' }).click();
+  await expect(settings).toBeVisible();
+  await page.mouse.click(2, 2);
+  await expect(settings).toBeHidden();
+
+  await page.getByRole('button', { name: 'Balls sunk', exact: true }).click();
+  const history = page.getByRole('dialog', { name: 'Rack history' });
+  await expect(history.getByText('No balls sunk yet.')).toBeVisible();
+  await page.mouse.click(2, 2);
+  await expect(history).toBeHidden();
+
+  await page.setViewportSize({ width: 1600, height: 480 });
+  const short = (await table.boundingBox())!;
+  expect(short.height).toBeLessThan(wide.height);
+  expect(short.height).toBeGreaterThan(220);
+  await expect(table).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Take shot' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel('Power')).toBeInViewport({ ratio: 1 });
+  await expect(spin).toBeInViewport({ ratio: 1 });
+  await page.locator('[data-mode=nine]').click();
+  await expect(page.getByRole('button', { name: 'Place cue ball' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Move cue ball down' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel('Power')).toBeInViewport({ ratio: 1 });
+  await page.locator('[data-mode=free]').click();
+  await page.setViewportSize({ width: 1600, height: 950 });
 
   await page.reload();
   await expect(toggle).toBeChecked();
@@ -305,10 +343,29 @@ test('widens the table without resetting the shot and remembers the layout', asy
   await page.setViewportSize({ width: 390, height: 844 });
   expect((await table.boundingBox())!.width).toBeGreaterThan(360);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await expect(page.getByLabel('Power')).toBeInViewport({ ratio: 1 });
+  await expect(spin).toBeInViewport({ ratio: 1 });
 
   await page.setViewportSize({ width: 1600, height: 950 });
   await toggle.uncheck();
   expect((await table.boundingBox())!.width).toBeCloseTo(compact.width, 0);
+});
+
+test('keeps the full-width table the same size through cue impact', async ({ page }, info) => {
+  await page.setViewportSize(info.project.name.startsWith('touch') ? { width: 390, height: 480 } : { width: 1600, height: 480 });
+  await page.getByRole('checkbox', { name: 'Full width' }).check();
+  const stage = page.locator('#stage');
+  const aimSize = await stage.evaluate(stage => {
+    const size = () => `${stage.clientWidth}x${stage.clientHeight}`;
+    new MutationObserver(() => {
+      const phase = (stage as HTMLElement).dataset.phase;
+      if (phase) stage.setAttribute(`data-size-${phase}`, size());
+    }).observe(stage, { attributes: true, attributeFilter: ['data-phase'] });
+    return size();
+  });
+  await page.getByRole('button', { name: 'Take shot' }).click();
+  await expect(stage).toHaveAttribute('data-size-stroke', aimSize);
+  await expect(stage).toHaveAttribute('data-size-moving', aimSize);
 });
 
 test('groups pocketed balls in order and counts combos individually', async ({ page }) => {
@@ -467,7 +524,7 @@ test('keeps separate solo challenge records and ends a solo run on a foul', asyn
 });
 
 for (const [mode, title, action] of [
-  ['free', 'You Win!', 'Close'],
+  ['free', 'You Win!', 'Backdrop'],
   ['eight', 'Player 2 Wins!', 'Escape'],
   ['nine', 'Player 1 Wins!', 'Re-rack'],
 ] as const) test(`shows and dismisses the ${mode} victory banner`, async ({ page }) => {
@@ -542,6 +599,7 @@ for (const [mode, title, action] of [
   const active = page.locator('#table-label'), activeBalls = page.locator('#ball-label');
   const styleBefore = await active.textContent(), ballsBefore = await activeBalls.textContent();
   if (action === 'Escape') await page.keyboard.press('Escape');
+  else if (action === 'Backdrop') await page.mouse.click(2, 2);
   else await banner.getByRole('button', { name: action }).click();
   await expect(banner).toBeHidden();
   if (!muted) await expect(html).toHaveAttribute('data-sounds', ' 0.042 0.560');
