@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { D, FOOT, HEAD, legalPlacement, vec } from '../src/table/geometry';
 import type { ShotEvent } from '../src/physics/simulation';
-import { adjudicate, Match, type Situation } from '../src/rules/match';
+import { adjudicate, Match, targets, type Situation } from '../src/rules/match';
 import { distanceBonus, rackScores, scoreRun } from '../src/rules/scoring';
 const hit = (b: number): ShotEvent => ({ kind: 'ball', a: 0, b, time: 0 });
 const drop = (ball: number): ShotEvent => ({ kind: 'pocket', ball, pocket: 0, time: 1 });
@@ -158,6 +158,50 @@ it('tracks streaks by shooter and marks respotted balls in the history', () => {
     { player: 1, scoring: true, balls: [{ ball: 9, respotted: false }], distanceBonus: 70 },
   ]);
   expect(rackScores(match.pocketRuns)).toEqual({ players: [0, 170], rack: 170 });
+});
+it('keeps the table after a legal solo miss and wins group clearance without clearing the other group', () => {
+  const match = new Match('eight', 2, 'solo');
+  expect(match.place(match.suggest()!)).toBe(true);
+  finishShot(match, hit(15), drop(15));
+  expect(match.groups).toEqual([undefined, undefined]);
+  finishShot(match, hit(1), drop(1));
+  expect(match.groups).toEqual(['solids', undefined]);
+  finishShot(match, hit(2), rail(2));
+  expect(match.phase).toBe('aim');
+  expect(match.player).toBe(0);
+  expect(match.activePocketRun).toBeUndefined();
+  finishShot(match, hit(2), ...[2, 3, 4, 5, 6, 7].map(drop));
+  expect(targets(match.situation)).toEqual([8]);
+  finishShot(match, hit(8), drop(8));
+  expect(match).toMatchObject({ phase: 'over', failed: false, winner: 0 });
+  expect(match.situation.onTable).toContain(9);
+});
+it('requires both groups to clear before the 8 in full clearance', () => {
+  const match = new Match('eight', 2, 'clearance');
+  expect(match.place(match.suggest()!)).toBe(true);
+  finishShot(match, hit(8), drop(8));
+  expect(match.situation.onTable).toContain(8);
+  finishShot(match, hit(1), ...[1, 2, 3, 4, 5, 6, 7].map(drop));
+  expect(match.groups).toEqual([undefined, undefined]);
+  expect(targets(match.situation)).toEqual([9, 10, 11, 12, 13, 14, 15]);
+  expect(adjudicate(match.situation, [hit(9), drop(8)])).toMatchObject({ failed: true, message: 'Illegal 8-ball. Solo run over.' });
+  finishShot(match, hit(9), ...[9, 10, 11, 12, 13, 14, 15].map(drop));
+  expect(targets(match.situation)).toEqual([8]);
+  finishShot(match, hit(8), drop(8));
+  expect(match).toMatchObject({ phase: 'over', failed: false, winner: 0 });
+});
+it('ends a solo 9-ball on a foul without awarding points or erasing earlier points', () => {
+  const match = new Match('nine', 2, 'solo');
+  expect(match.place(match.suggest()!)).toBe(true);
+  finishShot(match, hit(1), drop(1));
+  expect(rackScores(match.pocketRuns).rack).toBe(100);
+  finishShot(match, hit(3), drop(9));
+  expect(match).toMatchObject({ phase: 'over', player: 0, failed: true, winner: undefined });
+  expect(match.message).toContain('Wrong ball first');
+  expect(rackScores(match.pocketRuns).rack).toBe(100);
+  expect(adjudicate({ ...nine, format: 'solo' }, [hit(1), drop(9)])).toMatchObject({ winner: 0 });
+  expect(adjudicate({ ...eight, format: 'solo', opening: true }, [hit(1)])).toMatchObject({ failed: true, foul: 'Illegal break' });
+  expect(adjudicate({ ...eight, format: 'solo' }, [hit(1), drop(8)])).toMatchObject({ failed: true });
 });
 it('enforces match phases and respots without overlap', () => {
   const m = new Match('nine', 2);

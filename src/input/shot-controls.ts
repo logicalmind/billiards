@@ -23,7 +23,7 @@ export function aimAt(from: V2, to: V2, fallback: number) {
   const d = sub(to, from); return Math.hypot(d.x, d.y) > R * .45 ? Math.atan2(d.y, d.x) : fallback;
 }
 export function autoAim(match: Match, fallback: number) {
-  const eligible = match.mode === 'nine' || (match.mode === 'eight' && match.groups[match.player])
+  const eligible = match.mode === 'nine' || (match.mode === 'eight' && (match.groups[match.player] || match.format === 'clearance'))
     ? targets(match.situation) : undefined;
   let distanceSq = Infinity, angle = fallback;
   for (const ball of match.sim.balls) {

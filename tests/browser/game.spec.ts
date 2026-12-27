@@ -406,6 +406,65 @@ test('shows the current score and saves an independent best for each mode', asyn
   }
 });
 
+test('keeps separate solo challenge records and ends a solo run on a foul', async ({ page }) => {
+  await page.evaluate(async () => {
+    const url = '/src/rules/match.ts';
+    const { Match }: typeof import('../../src/rules/match') = await import(url);
+    const release = Match.prototype.release;
+    Match.prototype.release = function (shot) {
+      release.call(this, { ...shot, power: 0 });
+      if (!this.opening) {
+        this.sim.events = [{ kind: 'ball', a: 0, b: 3, time: 0 }];
+        return;
+      }
+      const count = this.mode === 'nine' ? 1 : this.format === 'solo' ? 2 : 3;
+      this.sim.events = [{ kind: 'ball', a: 0, b: 1, time: 0 }];
+      for (let id = 1; id <= count; id++) {
+        this.sim.balls.find(ball => ball.id === id)!.pocket = 0;
+        this.sim.events.push({ kind: 'pocket', ball: id, pocket: 0, time: id });
+      }
+    };
+  });
+  const format = page.getByLabel('Match format'), best = page.locator('#best-score'), score = page.locator('#rack-score');
+  const shoot = page.getByRole('button', { name: 'Take shot' });
+  const challenges = [
+    ['eight', 'solo', '8-Ball Solo Group', '275'],
+    ['eight', 'clearance', '8-Ball Full Clearance', '450'],
+    ['nine', 'solo', '9-Ball Solo', '100'],
+  ] as const;
+  for (const [mode, variant, name, points] of challenges) {
+    await page.locator(`[data-mode=${mode}]`).click();
+    await format.selectOption(variant);
+    await expect(page.locator('#match-title')).toHaveText(name);
+    await expect(page.locator('#best-score-label')).toHaveText(`${name} best`);
+    await expect(best).toHaveText('0');
+    await expect(page.locator('#player-scores')).toBeHidden();
+    await page.getByRole('button', { name: 'Place cue ball' }).click();
+    await shoot.click();
+    await expect(score).toHaveText(points);
+    await expect(best).toHaveText(points);
+    if (variant === 'clearance') await expect(page.locator('#target')).toHaveText('CLEAR 11 BEFORE THE 8');
+  }
+  await shoot.click();
+  const banner = page.getByRole('dialog', { name: 'Solo Run Over' });
+  await expect(banner).toBeVisible();
+  await expect(banner.getByText('Wrong ball first. Solo run over.')).toBeVisible();
+  await expect(banner).toContainText('Rack score: 100');
+  await banner.getByRole('button', { name: 'Re-rack' }).click();
+  await expect(format).toHaveValue('solo');
+  await expect(score).toHaveText('0');
+  await expect(best).toHaveText('100');
+
+  await page.reload();
+  for (const [mode, variant, , points] of challenges) {
+    await page.locator(`[data-mode=${mode}]`).click();
+    await format.selectOption('versus');
+    await expect(best).toHaveText('0');
+    await format.selectOption(variant);
+    await expect(best).toHaveText(points);
+  }
+});
+
 for (const [mode, title, action] of [
   ['free', 'You Win!', 'Close'],
   ['eight', 'Player 2 Wins!', 'Escape'],

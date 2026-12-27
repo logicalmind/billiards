@@ -3,7 +3,7 @@ import { ShotSounds } from './audio/shot-sounds';
 import { TableScene } from './render/table-scene';
 import { ballColor, ballStyleIds, ballStylePreference, ballStyles, randomBallStyle, type BallStyle } from './render/ball-styles';
 import { randomTableStyle, tableStyleIds, tableStylePreference, tableStyles } from './render/table-styles';
-import { Match, targets } from './rules/match';
+import { Match, targets, type MatchFormat } from './rules/match';
 import { BALL_POINTS, RUN_BONUS, SEQUENCE_BONUS, DISTANCE_STEP_CM, DISTANCE_STEP_POINTS, MAX_DISTANCE_BONUS, rackScores, scoreRun } from './rules/scoring';
 import { FixedClock, type Shot } from './physics/simulation';
 import { spinContactSpeed } from './physics/cloth';
@@ -15,7 +15,9 @@ const app = document.querySelector<HTMLElement>('#app')!;
 app.innerHTML = `
 <header class="site-header"><div class="brand"><span class="brand-ball" aria-hidden="true">8</span><div>BILLIARDS SIMULATOR<small>EST. FOR THE LOVE OF POOL</small></div></div><span class="header-tag"><i></i> THE PRACTICE ROOM</span></header>
 <section class="intro"><div><p class="eyebrow"><span></span> THE BILLIARDS CLUB</p><h1>Room to <em>play.</em></h1><p class="lede">A proper table, a steady cue, and all the time you need.</p></div>
-<nav class="modes" aria-label="Game mode"><button data-mode="eight" type="button"><b>8</b> 8-Ball</button><button data-mode="nine" type="button"><b>9</b> 9-Ball</button><button data-mode="free" type="button"><b>∞</b> Free play</button></nav></section>
+<div class="match-options"><nav class="modes" aria-label="Game mode"><button data-mode="eight" type="button"><b>8</b> 8-Ball</button><button data-mode="nine" type="button"><b>9</b> 9-Ball</button><button data-mode="free" type="button"><b>∞</b> Free play</button></nav>
+<div class="appearance-field" id="format-field" hidden><label for="match-format">Match format</label><select id="match-format" name="matchFormat" aria-describedby="format-help"></select>
+<p id="format-help">Any foul ends a solo run. Your points stay on the scoreboard.</p></div></div></section>
 <div class="workspace">
 <section class="table-panel" aria-label="Billiards table"><header class="table-header"><div><p class="eyebrow appearance-labels"><b id="table-label" role="status"></b><i aria-hidden="true"> · </i><b id="ball-label" role="status"></b></p><h2 id="match-title">Free play</h2></div><div class="table-header-tools"><div class="tag" id="target"></div><label class="width-toggle" for="full-width"><input type="checkbox" id="full-width"> Full width</label><div class="appearance-field"><label for="table-style">Table style</label><select id="table-style" name="tableStyle">
 ${tableStyleIds.map(id => `<option value="${id}">${tableStyles[id].name}</option>`).join('')}<option value="random">Random per rack</option></select></div><div class="appearance-field"><label for="ball-style">Ball style</label><select id="ball-style" name="ballStyle">
@@ -40,7 +42,7 @@ ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`
 <details class="score-help"><summary>How scoring works</summary>
 <p>Earn ${BALL_POINTS} points for each legally sunk object ball, plus ${RUN_BONUS} for each additional ball in the same run. Add ${SEQUENCE_BONUS} more each time the next ball is one number higher or lower (like 3–4–5 or 5–4–3). Combo shots count in pocket order. A miss, foul, or change of turn ends the run. Respotted balls earn no points.</p>
 <p><strong>Distance bonus:</strong> After the break, a legal shot that sinks a ball earns ${DISTANCE_STEP_POINTS} extra points per full ${DISTANCE_STEP_CM} cm of starting gap between the cue ball and the first ball it hits, up to ${MAX_DISTANCE_BONUS}. The bonus counts once per shot, even on combos.</p>
-<p>Scores update after each shot. In two-player games, the current score is the higher of the two scores. Free play, 8-Ball, and 9-Ball each save their own best score in this browser.</p></details>
+<p>Scores update after each shot. In two-player games, the current score is the higher of the two scores. Each game mode and solo challenge saves a separate best score in this browser.</p></details>
 </div>
 <div class="pocket-history"><div class="pocket-history-header"><h3 id="pocket-title">Balls sunk</h3><p id="streaks" class="streaks" role="status"></p></div>
 <p id="pocket-empty">No balls sunk yet.</p><ol id="pocket-list" role="list" aria-labelledby="pocket-title" hidden></ol></div></section>
@@ -60,20 +62,27 @@ ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`
 <p class="guide-help" id="all-collisions-help">Purple paths show moving object balls. Rings mark predicted ball-to-ball impacts.</p></div>
 <div class="control-block aim-block"><label class="guide-toggle" for="sound-effects"><input type="checkbox" id="sound-effects" checked> Sound effects</label></div>
 </aside></div>
-<dialog id="victory" aria-labelledby="victory-title" aria-describedby="victory-score">
-<div class="victory-emblem" aria-hidden="true">✦</div>
+<dialog id="victory" aria-labelledby="victory-title" aria-describedby="victory-result victory-score">
+<div class="victory-emblem" id="victory-emblem" aria-hidden="true">✦</div>
 <p class="eyebrow">Rack complete</p><h1 id="victory-title"></h1>
-<p id="victory-score"></p>
+<p id="victory-result" hidden></p><p id="victory-score"></p>
 <form class="victory-actions" method="dialog">
 <button class="victory-primary" type="submit" value="rerack" autofocus>Re-rack</button>
 <button type="submit" value="close">Close</button>
 </form></dialog>
-<footer class="site-footer"><span>A TOP-DOWN POOL SIMULATOR</span><details><summary>How to play</summary><div class="help"><p><strong>Aim</strong> by clicking, tapping, or dragging on the table, or use the fine-aim buttons. Your aim stays put when you move to the shot controls. Scroll over the table to zoom in or back out. Set Power and choose a tip position for sidespin, follow, or draw. Then take the shot.</p><p><strong>8-ball:</strong> The break leaves groups open. The first group ball pocketed on a legal shot assigns groups. Clear your group before pocketing the 8. The break 8 is respotted. No called pockets.</p><p><strong>9-ball:</strong> Hit the lowest ball first. A legal 9 wins. No push-outs or three-foul loss.</p><p><strong>Match fouls:</strong> Scratches, wrong first contact, and no pocket or rail after contact give the other player ball-in-hand. A dry break needs four distinct object balls to reach a rail.</p><p><strong>Free play:</strong> Practice solo without fouls. After a scratch, place the cue ball anywhere legal.</p></div></details></footer>`;
+<footer class="site-footer"><span>A TOP-DOWN POOL SIMULATOR</span><details><summary>How to play</summary><div class="help"><p><strong>Aim</strong> by clicking, tapping, or dragging on the table, or use the fine-aim buttons. Your aim stays put when you move to the shot controls. Scroll over the table to zoom in or back out. Set Power and choose a tip position for sidespin, follow, or draw. Then take the shot.</p><p><strong>8-ball:</strong> The break leaves groups open. The first group ball pocketed on a legal shot assigns groups. Clear your group before pocketing the 8. The break 8 is respotted. No called pockets.</p><p><strong>9-ball:</strong> Hit the lowest ball first. A legal 9 wins. No push-outs or three-foul loss.</p><p><strong>Solo challenges:</strong> In 8-Ball, clear one group or all 14 balls before sinking the 8, depending on the format. Solo 9-Ball uses the same lowest-ball-first rule as two-player 9-Ball. A foul ends the solo run; a legal miss only ends the streak.</p><p><strong>Match fouls:</strong> Scratches, wrong first contact, and no pocket or rail after contact give the other player ball-in-hand in two-player games. A dry break needs four distinct object balls to reach a rail.</p><p><strong>Free play:</strong> Practice solo without fouls. After a scratch, place the cue ball anywhere legal.</p></div></details></footer>`;
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => el<HTMLInputElement>(id);
 const button = (id: string) => el<HTMLButtonElement>(id);
 const modeButtons = Array.from(app.querySelectorAll<HTMLButtonElement>('[data-mode]'));
 const modes: Record<Mode, string> = { eight: '8-Ball', nine: '9-Ball', free: 'Free play' };
+const formatSelect = el<HTMLSelectElement>('match-format');
+const formats: Record<Mode, MatchFormat> = { free: 'versus', eight: 'versus', nine: 'versus' };
+function matchName(game: Match) {
+  if (game.format === 'clearance') return '8-Ball Full Clearance';
+  if (game.format === 'solo') return game.mode === 'eight' ? '8-Ball Solo Group' : '9-Ball Solo';
+  return modes[game.mode];
+}
 let match = new Match('free', 13), seed = 13;
 let angle = 0, offset = vec(), placement = match.suggest()!, beforeDrag = placement, beforeAim = 0;
 let scene: TableScene | undefined;
@@ -129,9 +138,21 @@ function sync() {
   const place = match.phase === 'place', aim = match.phase === 'aim', moving = match.phase === 'stroke' || match.phase === 'moving';
   stage.dataset.phase = match.phase;
   modeButtons.forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.mode === match.mode)); b.disabled = moving; });
-  el('match-title').textContent = match.mode === 'free' ? 'Free play' : `${modes[match.mode]} · Player ${(match.winner ?? match.player) + 1}`;
+  const name = matchName(match);
+  el('match-title').textContent = match.solo ? name : `${name} · Player ${(match.winner ?? match.player) + 1}`;
+  el('format-field').hidden = match.mode === 'free';
+  if (match.mode !== 'free') {
+    if (formatSelect.dataset.optionsFor !== match.mode) {
+      formatSelect.replaceChildren(new Option('Two players', 'versus'), new Option(match.mode === 'eight' ? 'Solo — one group' : 'Solo challenge', 'solo'));
+      if (match.mode === 'eight') formatSelect.add(new Option('Solo — full clearance', 'clearance'));
+      formatSelect.dataset.optionsFor = match.mode;
+    }
+    formatSelect.value = match.format;
+    formatSelect.disabled = moving;
+  }
   const legal = targets(match.situation);
-  const target = match.phase === 'over' ? 'RACK COMPLETE' : match.mode === 'free' ? 'SOLO PRACTICE' : match.opening ? 'BREAK SHOT' : match.mode === 'nine' ? `FIRST HIT · ${legal[0] ?? '—'}` : match.groups[match.player] ? (legal[0] === 8 ? 'ON THE 8-BALL' : match.groups[match.player]!.toUpperCase()) : 'OPEN TABLE';
+  const onEight = legal.length === 1 && legal[0] === 8;
+  const target = match.phase === 'over' ? 'RACK COMPLETE' : match.mode === 'free' ? 'SOLO PRACTICE' : match.opening ? 'BREAK SHOT' : match.mode === 'nine' ? `FIRST HIT · ${legal[0] ?? '—'}` : onEight ? 'ON THE 8-BALL' : match.format === 'clearance' ? `CLEAR ${legal.length} BEFORE THE 8` : match.groups[match.player]?.toUpperCase() ?? 'OPEN TABLE';
   el('target').textContent = target;
   syncShotStatus();
   el('hint').textContent = place ? 'Click or tap the table to position the cue ball.' : aim ? 'Click, tap, or drag on the table to aim.' : match.phase === 'over' ? 'Start a new rack to play again.' : 'Wait for the balls to settle.';
@@ -143,12 +164,12 @@ function sync() {
   button('left').ariaLabel = place ? 'Move cue ball left' : 'Aim left'; button('right').ariaLabel = place ? 'Move cue ball right' : 'Aim right';
   el('place-arrows').hidden = !place;
 }
-const bestScoreKey = (mode: Mode) => `bestScore.${mode}`;
-const bestByMode: Record<Mode, number> = { free: 0, eight: 0, nine: 0 };
+const bestScoreKey = (game: Match) => `bestScore.${game.mode}${game.format === 'versus' ? '' : `.${game.format}`}`;
+const bestScores = new Map<string, number>();
 const pointsFormat = new Intl.NumberFormat('en');
 const formatPoints = (value: number) => pointsFormat.format(value);
-function readBestScore(mode: Mode) {
-  const value = Number(readPreference(bestScoreKey(mode)));
+function readBestScore(key: string) {
+  const value = Number(readPreference(key));
   return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 let newBestThisRack = false;
@@ -157,18 +178,18 @@ function setText(node: HTMLElement, text: string) {
 }
 function syncScoreboard() {
   const { players, rack } = rackScores(match.pocketRuns);
-  const { mode } = match;
-  let bestScore = Math.max(bestByMode[mode], readBestScore(mode));
+  const key = bestScoreKey(match);
+  let bestScore = Math.max(bestScores.get(key) ?? 0, readBestScore(key));
   if (rack > bestScore) {
     bestScore = rack;
     newBestThisRack = true;
-    savePreference(bestScoreKey(mode), String(bestScore));
+    savePreference(key, String(bestScore));
   }
-  bestByMode[mode] = bestScore;
+  bestScores.set(key, bestScore);
   setText(el('rack-score'), formatPoints(rack));
-  setText(el('best-score-label'), `${modes[mode]} best`);
+  setText(el('best-score-label'), `${matchName(match)} best`);
   setText(el('best-score'), formatPoints(bestScore));
-  const scores = el('player-scores'), solo = mode === 'free';
+  const scores = el('player-scores'), solo = match.solo;
   scores.hidden = solo;
   if (!solo) setText(scores, `Player 1: ${formatPoints(players[0])} · Player 2: ${formatPoints(players[1])}`);
   const comparison = bestScore === 0 ? 'Set your first personal best.'
@@ -178,7 +199,7 @@ function syncScoreboard() {
   return { rack, bestScore, comparison };
 }
 function syncPocketHistory() {
-  const list = pocketList, solo = match.mode === 'free';
+  const list = pocketList, solo = match.solo;
   list.hidden = match.pocketRuns.length === 0;
   el('pocket-empty').hidden = !list.hidden;
   list.replaceChildren(...match.pocketRuns.map((run, index) => {
@@ -223,11 +244,19 @@ function restart(mode: Mode) {
     activeBallStyle = randomBallStyle(activeBallStyle);
     applyBallStyle();
   }
-  match = new Match(mode, ++seed); previous = new Map(match.sim.balls.map(b => [b.id, b.p]));
+  match = new Match(mode, ++seed, formats[mode]); previous = new Map(match.sim.balls.map(b => [b.id, b.p]));
   newBestThisRack = false;
   clock.reset(); pending = undefined; angle = 0; placement = match.suggest()!; spin.reset(); sync(); syncPocketHistory(); syncScoreboard();
 }
 for (const b of modeButtons) b.onclick = () => { if (b.dataset.mode !== match.mode) restart(b.dataset.mode as Mode); };
+formatSelect.onchange = () => {
+  const value = formatSelect.value, mode = match.mode;
+  if (mode === 'free' || value === match.format || formatSelect.disabled) return;
+  if (value === 'versus' || value === 'solo' || (value === 'clearance' && mode === 'eight')) {
+    formats[mode] = value;
+    restart(mode);
+  }
+};
 button('rack').onclick = () => restart(match.mode);
 victory.addEventListener('close', () => {
   const rerack = victory.returnValue === 'rerack';
@@ -340,10 +369,14 @@ function shotEnded() {
   sync(); syncPocketHistory();
   const { rack, bestScore, comparison } = syncScoreboard();
   if (match.phase === 'over') {
-    el('victory-title').textContent = match.winner === undefined ? 'You Win!' : `Player ${match.winner + 1} Wins!`;
-    el('victory-score').textContent = `Rack score: ${formatPoints(rack)} · ${modes[match.mode]} best: ${formatPoints(bestScore)}. ${comparison}`;
+    el('victory-title').textContent = match.failed ? 'Solo Run Over' : match.solo || match.winner === undefined ? 'You Win!' : `Player ${match.winner + 1} Wins!`;
+    el('victory-emblem').hidden = match.failed;
+    const result = el('victory-result');
+    result.textContent = match.failed ? match.message : '';
+    result.hidden = !match.failed;
+    el('victory-score').textContent = `Rack score: ${formatPoints(rack)} · ${matchName(match)} best: ${formatPoints(bestScore)}. ${comparison}`;
     victory.showModal();
-    sounds.celebrate();
+    if (!match.failed) sounds.celebrate();
   } else if (moveFocus) {
     (shoot.disabled ? button('rack') : shoot).focus();
   }
@@ -393,6 +426,6 @@ function frame(now: number) {
   scene.render(visibleBalls, previous, alpha, dt, cue, pull, guides, match.phase === 'place' ? { p: placement, valid: match.valid(placement) } : undefined, match.phase === 'moving' || !!pending, aimPoint);
 }
 window.addEventListener('storage', event => {
-  if (event.key === `billiards.${bestScoreKey(match.mode)}`) syncScoreboard();
+  if (event.key === `billiards.${bestScoreKey(match)}`) syncScoreboard();
 });
 sync(); syncScoreboard(); requestAnimationFrame(frame);

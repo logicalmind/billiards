@@ -2,7 +2,7 @@
 
 **[Play on GitHub Pages](https://logicalmind.github.io/billiards/)**
 
-A browser pool simulator with a zoomable overhead camera, 3D table and cue, and grounded billiards physics. Play solo in Free play or take turns on the same device in 8-ball and 9-ball.
+A browser pool simulator with a zoomable overhead camera, 3D table and cue, and grounded billiards physics. Play solo challenges in 8-ball and 9-ball, practice in Free play, or take turns on the same device.
 
 ## Run locally
 
@@ -28,7 +28,8 @@ Open the URL printed by Vite. For a static deployment, run `npm run build` and s
 - On ball-in-hand, select a position on the table or nudge the preview with the arrow buttons. Confirm with **Place cue ball**. Breaks begin behind the head string.
 - **Scoring** awards 100 points per legally pocketed object ball, +25 per extra ball in the same run, and +50 when the next ball is one number higher or lower. **Balls sunk** shows each run in pocket order, including combos. Misses, fouls, and changes of turn end the run. Fouls and respotted balls earn no points.
 - After the break, a legal shot that sinks a ball earns a **distance bonus**: +10 per full 20 cm of starting edge-to-edge gap from the cue ball to the first object ball it hits, up to +100. It stacks with streak bonuses and is awarded once per shot, even if multiple balls drop.
-- **Current score** updates after each shot and shows the higher individual score in two-player games; it does not change the match winner. Free play, 8-ball, and 9-ball each save their own best score in this browser. A new rack resets only the current scores.
+- Choose **Match format** in 8-Ball or 9-Ball. In **8-Ball Solo Group**, the first legal group pocket after the break assigns solids or stripes; clear that group, then sink the 8. In **8-Ball Full Clearance**, clear all 14 object balls before sinking the 8. In **9-Ball Solo**, hit the lowest ball first and win by legally sinking the 9. A foul or illegal 8 ends a solo run without erasing any points already earned. A legal miss only ends the streak.
+- **Current score** updates after each shot and shows the higher individual score in two-player games; it does not change the match winner. Free play, both two-player modes, and all three solo challenges each save their own best score in this browser. A new rack resets only the current scores.
 - **Sound effects** toggles cue strikes, ball and cushion impacts, pocket drops, spin, and the victory celebration. The cue ball’s six red dots rotate with the ball so you can see its spin. When spin alone delays the next shot, a circular arrow and status message appear even with sound muted. Select **Stop spin** to skip the wait without taking a shot.
 - When the rack ends, **Re-rack** starts over in the same mode and **Close** keeps the result and pocket history visible. **New rack** resets the current mode at any time between shots. **How to play** explains the simplified match rules. There is no opponent AI, networking, or called-pocket/push-out procedure.
 
