@@ -2,6 +2,7 @@ import './styles.css';
 import { ShotSounds } from './audio/shot-sounds';
 import { TableScene } from './render/table-scene';
 import { ballColor } from './render/materials';
+import { randomTableStyle, tableStyleIds, tableStylePreference, tableStyles } from './render/table-styles';
 import { Match, targets } from './rules/match';
 import { FixedClock, type Shot } from './physics/simulation';
 import { spinContactSpeed } from './physics/cloth';
@@ -15,7 +16,8 @@ app.innerHTML = `
 <section class="intro"><div><p class="eyebrow"><span></span> THE BILLIARDS CLUB</p><h1>Room to <em>play.</em></h1><p class="lede">A proper table, a steady cue, and all the time you need.</p></div>
 <nav class="modes" aria-label="Game mode"><button data-mode="eight" type="button"><b>8</b> 8-Ball</button><button data-mode="nine" type="button"><b>9</b> 9-Ball</button><button data-mode="free" type="button"><b>∞</b> Free play</button></nav></section>
 <div class="workspace">
-<section class="table-panel" aria-label="Billiards table"><header class="table-header"><div><p class="eyebrow" id="table-label">TABLE 01</p><h2 id="match-title">Free play</h2></div><div class="table-header-tools"><div class="tag" id="target"></div><label class="width-toggle" for="full-width"><input type="checkbox" id="full-width"> Full width</label></div></header>
+<section class="table-panel" aria-label="Billiards table"><header class="table-header"><div><p class="eyebrow" id="table-label" role="status"></p><h2 id="match-title">Free play</h2></div><div class="table-header-tools"><div class="tag" id="target"></div><label class="width-toggle" for="full-width"><input type="checkbox" id="full-width"> Full width</label><div class="table-style-field"><label for="table-style">Table style</label><select id="table-style" name="tableStyle">
+${tableStyleIds.map(id => `<option value="${id}">${tableStyles[id].name}</option>`).join('')}<option value="random">Random per rack</option></select></div></div></header>
 <div class="table-stage" id="stage"><p id="graphics-error" hidden role="alert">This table needs WebGL 2. Try a current browser with hardware acceleration enabled.</p></div>
 <footer class="table-footer">
 <div class="shot-status"><p role="status" id="status"><svg class="spin-indicator" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1.8 7.1M20 4v6h-6"/></svg><span id="status-text"></span></p>
@@ -61,8 +63,20 @@ const modes: Record<Mode, string> = { eight: '8-Ball', nine: '9-Ball', free: 'Fr
 let match = new Match('free', 13), seed = 13;
 let angle = 0, offset = vec(), placement = match.suggest()!, beforeDrag = placement, beforeAim = 0;
 let scene: TableScene | undefined;
-const stage = el('stage');
-try { scene = new TableScene(stage); } catch (error) { console.warn('Unable to initialize table renderer:', error); el('graphics-error').hidden = false; }
+const stage = el('stage'), styleSelect = el<HTMLSelectElement>('table-style'), tableLabel = el('table-label');
+let stylePreference = tableStylePreference(null);
+try { stylePreference = tableStylePreference(localStorage.getItem('billiards.tableStyle')); } catch { /* Storage is optional. */ }
+styleSelect.value = stylePreference;
+let activeStyle = stylePreference === 'random' ? randomTableStyle() : stylePreference;
+try { scene = new TableScene(stage, activeStyle); } catch (error) {
+  console.warn('Unable to initialize table renderer:', error); el('graphics-error').hidden = false; styleSelect.disabled = true;
+}
+function applyTableStyle() {
+  scene?.setStyle(activeStyle);
+  const name = tableStyles[activeStyle].name;
+  if (tableLabel.textContent !== name) tableLabel.textContent = name;
+}
+applyTableStyle();
 const power = input('power'), shoot = button('shoot'), side = input('side'), height = input('height');
 const victory = el<HTMLDialogElement>('victory');
 const spin = spinControl(el('face'), side, height, button('center-tip'), p => { offset = p; });
@@ -129,6 +143,10 @@ function syncPocketHistory() {
   if (badge.textContent !== text) badge.textContent = text;
 }
 function restart(mode: Mode) {
+  if (stylePreference === 'random') {
+    activeStyle = randomTableStyle(activeStyle);
+    applyTableStyle();
+  }
   match = new Match(mode, ++seed); previous = new Map(match.sim.balls.map(b => [b.id, b.p]));
   clock.reset(); pending = undefined; angle = 0; placement = match.suggest()!; spin.reset(); sync(); syncPocketHistory();
 }
@@ -157,6 +175,12 @@ try {
 function savePreference(key: string, value: string) {
   try { localStorage.setItem(`billiards.${key}`, value); } catch { /* Keep the in-page value. */ }
 }
+styleSelect.addEventListener('change', () => {
+  stylePreference = tableStylePreference(styleSelect.value);
+  activeStyle = stylePreference === 'random' ? randomTableStyle(activeStyle) : stylePreference;
+  applyTableStyle();
+  savePreference('tableStyle', stylePreference);
+});
 function syncWidth() { app.toggleAttribute('data-full-width', widthToggle.checked); }
 syncWidth();
 widthToggle.addEventListener('change', () => {

@@ -1,6 +1,19 @@
 .table-panel { container: pool-table / inline-size; }
 .table-panel .table-header { flex-wrap: wrap; }
 .table-header-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 4px 12px; margin-inline-start: auto; }
+.table-style-field { display: grid; gap: 3px; color: var(--gold); font-size: .78rem; }
+.table-style-field select {
+  min-block-size: 2.25rem;
+  border: 1px solid #79745d;
+  border-radius: 7px;
+  padding-inline: .5rem;
+  background: #292d24;
+  color: #f1ecdf;
+  font: inherit;
+  font-size: 1rem;
+}
+@media (pointer: coarse) { .table-style-field select { min-block-size: 48px; } }
+#table-label { text-transform: uppercase; }
 .width-toggle {
   display: inline-flex;
   align-items: center;

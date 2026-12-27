@@ -5,7 +5,8 @@ import { D, HEAD, FOOT, HALF_X, HALF_Y, R, add, dot, length, pockets, rails, sca
 import { MAX_PREVIEW_IMPACTS, objectDirection, traceAim, traceAimPath, traceShotInteractions, type AimSegment } from '../physics/aim-guide';
 import { atRest, type Ball } from '../physics/cloth';
 import type { Shot } from '../physics/simulation';
-import { ballMaterial, materials, numberTexture } from './materials';
+import { ballMaterial, numberTexture, shadowTexture, tableMaterials } from './materials';
+import { tableStyles, type TableStyleId } from './table-styles';
 
 const wx = HALF_X + .152, wy = HALF_Y + .149;
 const guideZ = 2 * R + .002; // Draw the aiming overlays above the cushions and pocket lips.
@@ -23,8 +24,22 @@ function pathDots(segments: AimSegment[], spacing = .018) {
   }
   return dots;
 }
-function rectangle(w: number, h: number) {
-  return new T.Shape([new T.Vector2(-w,-h), new T.Vector2(w,-h), new T.Vector2(w,h), new T.Vector2(-w,h)]);
+function rectangle(w: number, h: number, corner = 0) {
+  if (!corner) return new T.Shape([new T.Vector2(-w,-h), new T.Vector2(w,-h), new T.Vector2(w,h), new T.Vector2(-w,h)]);
+  const shape = new T.Shape();
+  shape.moveTo(-w + corner, -h);
+  shape.lineTo(w - corner, -h).quadraticCurveTo(w, -h, w, -h + corner);
+  shape.lineTo(w, h - corner).quadraticCurveTo(w, h, w - corner, h);
+  shape.lineTo(-w + corner, h).quadraticCurveTo(-w, h, -w, h - corner);
+  shape.lineTo(-w, -h + corner).quadraticCurveTo(-w, -h, -w + corner, -h);
+  return shape;
+}
+function meshPlacer(parent: T.Object3D) {
+  return <M extends T.Material>(g: T.BufferGeometry, material: M, x = 0, y = 0, z = 0) => {
+    const mesh = new T.Mesh(g, material);
+    mesh.position.set(x, -y, z); parent.add(mesh);
+    return mesh;
+  };
 }
 function mapUV(g: T.BufferGeometry, width: number, height: number) {
   const pos = g.getAttribute('position'), uv = g.getAttribute('uv');
@@ -53,35 +68,22 @@ export class TableScene {
   private preview = new T.Mesh(new T.SphereGeometry(R, 24, 16), new T.MeshPhysicalMaterial({ transparent: true, opacity: .78 }));
   private lastStill = '';
   private nodes: { mesh: T.Mesh; shadow: T.Mesh; label?: T.Mesh; rest: T.Material; spin: T.Material; ref?: Ball; drop?: number }[] = [];
-  constructor(holder: HTMLElement) {
-    this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
-    this.canvas = this.renderer.domElement;
-    this.canvas.setAttribute('aria-label', 'Pool table'); this.canvas.setAttribute('aria-hidden', 'true');
-    holder.prepend(this.canvas);
-    this.renderer.setClearColor(0, 0); this.renderer.toneMapping = T.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.19;
-    this.camera.position.set(0, 0, 6); this.camera.lookAt(0, 0, 0);
-    const pmrem = new T.PMREMGenerator(this.renderer), room = new RoomEnvironment();
-    this.scene.environment = pmrem.fromScene(room, .055).texture;
-    this.scene.environmentIntensity = .68; room.dispose(); pmrem.dispose();
-    const lamp = new T.DirectionalLight('#fff1d6', 2.25); lamp.position.set(-1.1, 1.8, 3.8); this.scene.add(lamp, new T.HemisphereLight('#fff6df', '#77675b', 1.1));
-    const m = materials();
-    const put = (g: T.BufferGeometry, mat: T.Material, x = 0, y = 0, z = 0) => {
-      const mesh = new T.Mesh(g, mat); mesh.position.set(x, -y, z); this.scene.add(mesh); return mesh;
-    };
-    const cabinet = rectangle(wx, wy);
+  private table?: T.Group;
+  private styleId?: TableStyleId;
+  setStyle(id: TableStyleId) {
+    if (this.styleId === id) return;
+    const style = tableStyles[id], m = tableMaterials(style);
+    const table = new T.Group(), put = meshPlacer(table);
+    const cabinet = rectangle(wx, wy, style.corner);
     const body = new T.ExtrudeGeometry(cabinet, { depth: .04, bevelEnabled: true, bevelSize: .018, bevelThickness: .012, bevelSegments: 3, steps: 1 });
     put(body, m.trim, 0, 0, -.197);
-    const railTop = rectangle(wx - .005, wy - .005);
+    const railTop = rectangle(wx - .005, wy - .005, style.corner);
     railTop.holes.push(new T.Path().moveTo(-HALF_X - .008, -HALF_Y - .008).lineTo(-HALF_X - .008, HALF_Y + .008).lineTo(HALF_X + .008, HALF_Y + .008).lineTo(HALF_X + .008, -HALF_Y - .008).closePath());
-    // Split the veneer into four panels so the grain follows each rail.
-    const panels = [
-      { x: 0, y: -wy + .062, w: wx - .10, h: .063 }, { x: 0, y: wy - .062, w: wx - .10, h: .063 },
-      { x: -wx + .063, y: 0, w: .063, h: wy - .10 }, { x: wx - .063, y: 0, w: .063, h: wy - .10 },
-    ];
     put(new T.ShapeGeometry(railTop), m.trim, 0, 0, -.004);
-    for (const p of panels) {
-      const g = new T.BoxGeometry(p.w * 2, p.h * 2, .045); const mesh = put(g, m.wood, p.x, p.y, .003);
-      if (p.w < p.h) { mesh.geometry = new T.BoxGeometry(p.h * 2, p.w * 2, .045); mesh.rotation.z = Math.PI / 2; g.dispose(); }
+    // Turn the end panels so the grain follows the direction of each rail.
+    for (const side of [-1, 1]) {
+      put(new T.BoxGeometry(2 * (wx - .10), 2 * style.panel, .045), m.rail, 0, side * (wy - .062), .003);
+      put(new T.BoxGeometry(2 * (wy - .10), 2 * style.panel, .045), m.rail, side * (wx - .063), 0, .003).rotation.z = Math.PI / 2;
     }
     const cloth = rectangle(HALF_X + .026, HALF_Y + .026);
     const clothGeo = new T.ShapeGeometry(cloth); mapUV(clothGeo, 2 * (HALF_X + .026), 2 * (HALF_Y + .026));
@@ -90,7 +92,7 @@ export class TableScene {
       put(new T.CircleGeometry(p.radius * 1.09, 48), m.hole, p.center.x, p.center.y, .032);
       put(new T.RingGeometry(p.radius * .90, p.radius * 1.12, 48), m.leather, p.center.x, p.center.y, .034);
       // Lip highlight and darker inset create readable depth in the directly overhead view.
-      const ring = put(new T.RingGeometry(p.radius * .91, p.radius * .95, 48), new T.MeshBasicMaterial({ color: '#50422f' }), p.center.x, p.center.y, .035);
+      const ring = put(new T.RingGeometry(p.radius * .91, p.radius * .95, 48), m.lip, p.center.x, p.center.y, .035);
       ring.scale.setScalar(.98);
     }
     for (const rail of rails) {
@@ -104,14 +106,44 @@ export class TableScene {
       const shape = new T.Shape(verts.map(v => new T.Vector2(v.x, -v.y)));
       put(new T.ExtrudeGeometry(shape, { depth: .023, bevelEnabled: true, bevelSize: .005, bevelThickness: .008, bevelSegments: 2 }), m.cushion, 0, 0, .016);
     }
+    const sight = (x: number, y: number, end: boolean) => {
+      const shape = style.sightShape;
+      const g = shape === 'dot' ? new T.CircleGeometry(.009, 16) : shape === 'bar' ? new T.PlaneGeometry(.027, .009) : new T.PlaneGeometry(.018, .018);
+      put(g, m.sight, x, y, .028).rotation.z = shape === 'diamond' ? Math.PI / 4 : end ? Math.PI / 2 : 0;
+    };
     for (const side of [-1, 1]) {
-      for (const i of [-3, -2, -1, 1, 2, 3]) put(new T.PlaneGeometry(.018, .018), m.sight, i * HALF_X / 4, side * (wy - .047), .028).rotation.z = Math.PI / 4;
-      for (const i of [-1, 0, 1]) put(new T.PlaneGeometry(.018, .018), m.sight, side * (wx - .047), i * HALF_Y / 2, .028).rotation.z = Math.PI / 4;
+      for (const i of [-3, -2, -1, 1, 2, 3]) sight(i * HALF_X / 4, side * (wy - .047), false);
+      for (const i of [-1, 0, 1]) sight(side * (wx - .047), i * HALF_Y / 2, true);
     }
-    const mark = new T.MeshBasicMaterial({ color: '#77ab8c', opacity: .47, transparent: true });
-    for (const point of [HEAD, FOOT]) put(new T.CircleGeometry(.009, 20), mark, point, 0, .002);
-    const string = put(new T.PlaneGeometry(.0025, 2 * HALF_Y - .02), mark, HEAD, 0, .001); string.material = mark.clone(); string.material.opacity = .16;
-    this.batchTable();
+    for (const point of [HEAD, FOOT]) put(new T.CircleGeometry(.009, 20), m.mark, point, 0, .002);
+    put(new T.PlaneGeometry(.0025, 2 * HALF_Y - .02), m.string, HEAD, 0, .001);
+    this.batchTable(table);
+    if (this.table) {
+      this.scene.remove(this.table);
+      const materials = new Set<T.MeshStandardMaterial | T.MeshBasicMaterial>();
+      for (const mesh of this.table.children as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial | T.MeshBasicMaterial>[]) {
+        mesh.geometry.dispose();
+        materials.add(mesh.material);
+      }
+      for (const material of materials) { material.map?.dispose(); material.dispose(); }
+    }
+    this.scene.add(table);
+    this.table = table;
+    this.styleId = id;
+    this.lastStill = '';
+  }
+  constructor(holder: HTMLElement, style: TableStyleId = 'classic') {
+    this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+    this.canvas = this.renderer.domElement;
+    this.canvas.setAttribute('aria-label', 'Pool table'); this.canvas.setAttribute('aria-hidden', 'true');
+    holder.prepend(this.canvas);
+    this.renderer.setClearColor(0, 0); this.renderer.toneMapping = T.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.19;
+    this.camera.position.set(0, 0, 6); this.camera.lookAt(0, 0, 0);
+    const pmrem = new T.PMREMGenerator(this.renderer), room = new RoomEnvironment();
+    this.scene.environment = pmrem.fromScene(room, .055).texture;
+    this.scene.environmentIntensity = .68; room.dispose(); pmrem.dispose();
+    const lamp = new T.DirectionalLight('#fff1d6', 2.25); lamp.position.set(-1.1, 1.8, 3.8); this.scene.add(lamp, new T.HemisphereLight('#fff6df', '#77675b', 1.1));
+    this.setStyle(style);
     this.cue.position.z = R;
     const section = (color: string, from: number, to: number, r1: number, r2: number) => {
       const mesh = new T.Mesh(new T.CylinderGeometry(r1,r2,to-from,16), new T.MeshStandardMaterial({ color, roughness: .43 }));
@@ -143,6 +175,7 @@ export class TableScene {
     });
     this.scene.add(this.cue, this.guide, this.ricochetGuide, this.ricochetContact, this.objectGuides, this.impactMarkers, this.collisionArrow, this.marker, this.preview);
     const sphere = new T.SphereGeometry(R, 32, 24), shade = new T.PlaneGeometry(.105, .096), sticker = new T.PlaneGeometry(D * .62, D * .62);
+    const put = meshPlacer(this.scene), shadowMap = shadowTexture();
     for (let id = 0; id <= 15; id++) {
       // Object balls can swap their printed number for the hover label. The cue
       // ball always uses the same dotted surface, including its placement preview.
@@ -152,7 +185,7 @@ export class TableScene {
         this.preview.quaternion.copy(cueRestOrientation);
       }
       const mesh = put(sphere, rest);
-      const shadow = put(shade, new T.MeshBasicMaterial({ map: m.shadow, transparent: true, depthWrite: false }), 0, 0, .0015);
+      const shadow = put(shade, new T.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false }), 0, 0, .0015);
       // Flat camera-facing sticker above the ball top; the fixed top-down camera
       // never needs it rotated, and tone mapping is off so digits stay crisp.
       const label = id ? put(sticker, new T.MeshBasicMaterial({ map: numberTexture(id), transparent: true, depthWrite: false, toneMapped: false }), 0, 0, 2 * R + .003) : undefined;
@@ -160,9 +193,9 @@ export class TableScene {
     }
     const observer = new ResizeObserver(() => this.resize(holder)); observer.observe(holder); this.resize(holder);
   }
-  private batchTable() {
+  private batchTable(table: T.Group) {
     const groups = new Map<T.Material, T.Mesh[]>();
-    for (const object of this.scene.children) {
+    for (const object of table.children) {
       if (!(object instanceof T.Mesh) || Array.isArray(object.material)) continue;
       const group = groups.get(object.material) ?? [];
       group.push(object); groups.set(object.material, group);
@@ -176,8 +209,8 @@ export class TableScene {
       const merged = mergeGeometries(pieces);
       pieces.forEach(g => g.dispose());
       if (!merged) continue;
-      for (const mesh of meshes) { this.scene.remove(mesh); mesh.geometry.dispose(); }
-      this.scene.add(new T.Mesh(merged, material));
+      for (const mesh of meshes) { table.remove(mesh); mesh.geometry.dispose(); }
+      table.add(new T.Mesh(merged, material));
     }
   }
   private drawGuide(segments: AimSegment[], mesh = this.guide, halfWidth = .0015) {
