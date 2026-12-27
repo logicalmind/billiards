@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { FOOT, HEAD, legalPlacement, vec } from '../src/table/geometry';
 import type { ShotEvent } from '../src/physics/simulation';
 import { adjudicate, Match, type Situation } from '../src/rules/match';
+import { rackScores, scoreRun } from '../src/rules/scoring';
 const hit = (b: number): ShotEvent => ({ kind: 'ball', a: 0, b, time: 0 });
 const drop = (ball: number): ShotEvent => ({ kind: 'pocket', ball, pocket: 0, time: 1 });
 const rail = (ball: number): ShotEvent => ({ kind: 'rail', ball, time: .5 });
@@ -60,6 +61,26 @@ it('groups scoring runs in drop order and counts every ball in a combo', () => {
     [true, [5, 1, 3]], [true, [4]], [false, [2]],
   ]);
 });
+it('stacks numbered and regular streak bonuses in pocket order across shots', () => {
+  const match = new Match('free', 2);
+  finishShot(match, drop(3), drop(4));
+  finishShot(match, drop(5));
+  expect(rackScores(match.pocketRuns)).toEqual({ players: [450, 0], rack: 450 });
+  finishShot(match, hit(2), rail(2));
+  finishShot(match, drop(2), drop(1));
+  expect(match.pocketRuns.map(scoreRun)).toEqual([450, 275]);
+  finishShot(match, drop(6), drop(0));
+  expect(rackScores(match.pocketRuns)).toEqual({ players: [725, 0], rack: 725 });
+});
+it('compares the higher individual score, regardless of who wins the match', () => {
+  const match = new Match('nine', 2);
+  expect(match.place(match.suggest()!)).toBe(true);
+  finishShot(match, hit(1), drop(1), drop(2));
+  finishShot(match, hit(3), rail(3));
+  finishShot(match, hit(3), drop(3), drop(9));
+  expect(match.winner).toBe(1);
+  expect(rackScores(match.pocketRuns)).toEqual({ players: [275, 225], rack: 275 });
+});
 it('skips residual spin without moving balls or bypassing foul and turn rules', () => {
   const match = new Match('nine', 2);
   expect(match.skipSpin()).toBe(false);
@@ -100,6 +121,7 @@ it('tracks streaks by shooter and marks respotted balls in the history', () => {
   expect(match.place(match.suggest()!)).toBe(true);
   finishShot(match, hit(1), drop(8));
   expect(match.activePocketRun).toEqual({ player: 0, scoring: true, balls: [{ ball: 8, respotted: true }] });
+  expect(rackScores(match.pocketRuns).rack).toBe(0);
   finishShot(match, hit(1), drop(1), drop(0));
   expect(match.player).toBe(1);
   expect(match.place(match.suggest()!)).toBe(true);
@@ -109,6 +131,7 @@ it('tracks streaks by shooter and marks respotted balls in the history', () => {
     { player: 0, scoring: false, balls: [{ ball: 1, respotted: false }] },
     { player: 1, scoring: true, balls: [{ ball: 9, respotted: false }] },
   ]);
+  expect(rackScores(match.pocketRuns)).toEqual({ players: [0, 100], rack: 100 });
 });
 it('enforces match phases and respots without overlap', () => {
   const m = new Match('nine', 2);

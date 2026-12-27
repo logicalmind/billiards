@@ -6,7 +6,7 @@ export type Group = 'solids' | 'stripes';
 export type Player = 0 | 1;
 export type Phase = 'place' | 'aim' | 'stroke' | 'moving' | 'over';
 type Foul = 'Scratch' | 'No object ball contacted' | 'Wrong ball first' | 'Illegal break' | 'No rail or pocket after contact';
-type PocketRun = { player: Player; scoring: boolean; balls: { ball: number; respotted: boolean }[] };
+export type PocketRun = { player: Player; scoring: boolean; balls: { ball: number; respotted: boolean }[] };
 export const group = (id: number): Group | undefined => id > 8 ? 'stripes' : id > 0 && id < 8 ? 'solids' : undefined;
 const other = (player: Player): Player => player === 0 ? 1 : 0;
 export function summarize(events: readonly ShotEvent[]) {

@@ -106,6 +106,7 @@
   box-shadow: 0 0 1.75rem #f4cb7480;
 }
 #victory-title { font-size: clamp(2.3rem, 7vw, 4rem); text-shadow: 0 0 .65em #f4cb7460; }
+#victory-score { margin-block-start: .7rem; color: #f0debc; font-size: .86rem; line-height: 1.5; }
 .victory-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin-block-start: 1.5rem; }
 .victory-actions button {
   min-block-size: 44px;
@@ -124,6 +125,17 @@
     @starting-style { opacity: 0; transform: translateY(.75rem) scale(.95); }
   }
 }
+.scoreboard { border-block-start: 1px solid var(--line); padding: 10px 17px 13px; }
+.scoreboard h3 { margin: 0; color: var(--gold); font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; }
+.score-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-block: .5rem; }
+.score-totals > div { padding: .45rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: #191c17; }
+.score-totals dt, #player-scores { font-size: .78rem; color: var(--muted); }
+.score-totals dd { margin: 0; color: var(--gold); font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#score-comparison { margin-block-start: .25rem; font-size: .8rem; }
+.score-help { color: var(--muted); font-size: .78rem; line-height: 1.5; }
+.score-help summary { width: fit-content; min-block-size: 28px; padding-block: .35rem; color: var(--gold); cursor: pointer; }
+.score-help p + p { margin-block-start: .35rem; }
+@media (pointer: coarse) { .score-help summary { min-block-size: 44px; padding-block: .75rem; } }
 .pocket-history { border-block-start: 1px solid var(--line); padding: 10px 17px 13px; background: #191c17; }
 .pocket-history-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-block-end: 6px; }
 .pocket-history h3 { margin: 0; font-size: .75rem; color: var(--gold); letter-spacing: .1em; text-transform: uppercase; }
@@ -133,6 +145,7 @@
 .pocket-run p { margin-block-end: 5px; color: var(--muted); font-size: .7rem; font-weight: 700; }
 .pocket-run.is-streak { border-color: #98764a; background: #29231b; }
 .pocket-run.is-streak p { color: #ffdf9f; }
+.run-points { display: block; margin-block-start: .25rem; color: var(--gold); font-size: .7rem; font-variant-numeric: tabular-nums; }
 .pocket-run-balls > li { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .pocket-run-balls small { color: var(--muted); font-size: .7rem; }
 .pocket-ball { display: grid; place-items: center; inline-size: 1.85rem; block-size: 1.85rem; border: 1px solid #fff3; border-radius: 50%; background: radial-gradient(circle at 30% 20%, #fff5, transparent 62%), var(--ball-color); }

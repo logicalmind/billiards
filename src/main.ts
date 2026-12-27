@@ -4,6 +4,7 @@ import { TableScene } from './render/table-scene';
 import { ballColor, ballStyleIds, ballStylePreference, ballStyles, randomBallStyle, type BallStyle } from './render/ball-styles';
 import { randomTableStyle, tableStyleIds, tableStylePreference, tableStyles } from './render/table-styles';
 import { Match, targets } from './rules/match';
+import { BALL_POINTS, RUN_BONUS, SEQUENCE_BONUS, rackScores, scoreRun } from './rules/scoring';
 import { FixedClock, type Shot } from './physics/simulation';
 import { spinContactSpeed } from './physics/cloth';
 import { aimAt, autoAim, boundPlacement, dragSurface, spinControl } from './input/shot-controls';
@@ -30,6 +31,16 @@ ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`
 </div><div id="place-arrows" hidden><button type="button" class="aim-arrow" id="up" aria-label="Move cue ball up">↑</button><button type="button" class="aim-arrow" id="down" aria-label="Move cue ball down">↓</button></div>
 <p class="hint" id="hint">Click, tap, or drag on the table to aim.</p></div>
 <button id="rack" class="rack-button" type="button"><span aria-hidden="true">↻</span> New rack</button></footer>
+<div class="scoreboard">
+<h3>Scoring</h3>
+<div role="status" aria-atomic="true"><dl class="score-totals">
+<div><dt>Current score</dt><dd id="rack-score">0</dd></div>
+<div><dt id="best-score-label">Free play best</dt><dd id="best-score">0</dd></div>
+</dl><p id="player-scores" hidden></p><p id="score-comparison"></p></div>
+<details class="score-help"><summary>How scoring works</summary>
+<p>Earn ${BALL_POINTS} points for each legally sunk object ball, plus ${RUN_BONUS} for each additional ball in the same run. Add ${SEQUENCE_BONUS} more each time the next ball is one number higher or lower (like 3–4–5 or 5–4–3). Combo shots count in pocket order. A miss, foul, or change of turn ends the run. Respotted balls earn no points.</p>
+<p>Scores update after each shot. In two-player games, the current score is the higher of the two scores. Free play, 8-Ball, and 9-Ball each save their own best score in this browser.</p></details>
+</div>
 <div class="pocket-history"><div class="pocket-history-header"><h3 id="pocket-title">Balls sunk</h3><p id="streaks" class="streaks" role="status"></p></div>
 <p id="pocket-empty">No balls sunk yet.</p><ol id="pocket-list" role="list" aria-labelledby="pocket-title" hidden></ol></div></section>
 <aside class="console" aria-label="Shot controls"><header><p class="eyebrow">AT THE TABLE</p><h2>Shot controls</h2></header>
@@ -48,9 +59,10 @@ ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`
 <p class="guide-help" id="all-collisions-help">Purple paths show moving object balls. Rings mark predicted ball-to-ball impacts.</p></div>
 <div class="control-block aim-block"><label class="guide-toggle" for="sound-effects"><input type="checkbox" id="sound-effects" checked> Sound effects</label></div>
 </aside></div>
-<dialog id="victory" aria-labelledby="victory-title">
+<dialog id="victory" aria-labelledby="victory-title" aria-describedby="victory-score">
 <div class="victory-emblem" aria-hidden="true">✦</div>
 <p class="eyebrow">Rack complete</p><h1 id="victory-title"></h1>
+<p id="victory-score"></p>
 <form class="victory-actions" method="dialog">
 <button class="victory-primary" type="submit" value="rerack" autofocus>Re-rack</button>
 <button type="submit" value="close">Close</button>
@@ -130,11 +142,46 @@ function sync() {
   button('left').ariaLabel = place ? 'Move cue ball left' : 'Aim left'; button('right').ariaLabel = place ? 'Move cue ball right' : 'Aim right';
   el('place-arrows').hidden = !place;
 }
+const bestScoreKey = (mode: Mode) => `bestScore.${mode}`;
+const bestByMode: Record<Mode, number> = { free: 0, eight: 0, nine: 0 };
+const pointsFormat = new Intl.NumberFormat('en');
+const formatPoints = (value: number) => pointsFormat.format(value);
+function readBestScore(mode: Mode) {
+  const value = Number(readPreference(bestScoreKey(mode)));
+  return Number.isSafeInteger(value) && value > 0 ? value : 0;
+}
+let newBestThisRack = false;
+function setText(node: HTMLElement, text: string) {
+  if (node.textContent !== text) node.textContent = text;
+}
+function syncScoreboard() {
+  const { players, rack } = rackScores(match.pocketRuns);
+  const { mode } = match;
+  let bestScore = Math.max(bestByMode[mode], readBestScore(mode));
+  if (rack > bestScore) {
+    bestScore = rack;
+    newBestThisRack = true;
+    savePreference(bestScoreKey(mode), String(bestScore));
+  }
+  bestByMode[mode] = bestScore;
+  setText(el('rack-score'), formatPoints(rack));
+  setText(el('best-score-label'), `${modes[mode]} best`);
+  setText(el('best-score'), formatPoints(bestScore));
+  const scores = el('player-scores'), solo = mode === 'free';
+  scores.hidden = solo;
+  if (!solo) setText(scores, `Player 1: ${formatPoints(players[0])} · Player 2: ${formatPoints(players[1])}`);
+  const comparison = bestScore === 0 ? 'Set your first personal best.'
+    : rack < bestScore ? `${formatPoints(bestScore - rack)} points behind your best.`
+    : newBestThisRack ? 'New personal best!' : 'Personal best matched.';
+  setText(el('score-comparison'), comparison);
+  return { rack, bestScore, comparison };
+}
 function syncPocketHistory() {
   const list = pocketList, solo = match.mode === 'free';
   list.hidden = match.pocketRuns.length === 0;
   el('pocket-empty').hidden = !list.hidden;
-  list.replaceChildren(...match.pocketRuns.map(({ balls, player, scoring }, index) => {
+  list.replaceChildren(...match.pocketRuns.map((run, index) => {
+    const { balls, player, scoring } = run;
     const group = document.createElement('li'), label = document.createElement('p'), order = document.createElement('ol');
     const streak = scoring && balls.length > 1;
     group.className = streak ? 'pocket-run is-streak' : 'pocket-run';
@@ -155,7 +202,10 @@ function syncPocketHistory() {
       }
       order.append(entry);
     }
-    group.append(label, order);
+    const points = document.createElement('span');
+    points.className = 'run-points';
+    points.textContent = `${formatPoints(scoreRun(run))} pts`;
+    group.append(label, order, points);
     return group;
   }));
   const badge = el('streaks'), active = match.activePocketRun;
@@ -172,7 +222,8 @@ function restart(mode: Mode) {
     applyBallStyle();
   }
   match = new Match(mode, ++seed); previous = new Map(match.sim.balls.map(b => [b.id, b.p]));
-  clock.reset(); pending = undefined; angle = 0; placement = match.suggest()!; spin.reset(); sync(); syncPocketHistory();
+  newBestThisRack = false;
+  clock.reset(); pending = undefined; angle = 0; placement = match.suggest()!; spin.reset(); sync(); syncPocketHistory(); syncScoreboard();
 }
 for (const b of modeButtons) b.onclick = () => { if (b.dataset.mode !== match.mode) restart(b.dataset.mode as Mode); };
 button('rack').onclick = () => restart(match.mode);
@@ -285,8 +336,10 @@ function shotEnded() {
   if (match.phase === 'place') placement = match.suggest() ?? vec();
   else if (match.phase === 'aim') angle = autoAim(match, angle);
   sync(); syncPocketHistory();
+  const { rack, bestScore, comparison } = syncScoreboard();
   if (match.phase === 'over') {
     el('victory-title').textContent = match.winner === undefined ? 'You Win!' : `Player ${match.winner + 1} Wins!`;
+    el('victory-score').textContent = `Rack score: ${formatPoints(rack)} · ${modes[match.mode]} best: ${formatPoints(bestScore)}. ${comparison}`;
     victory.showModal();
     sounds.celebrate();
   } else if (moveFocus) {
@@ -337,4 +390,7 @@ function frame(now: number) {
   const visibleBalls = match.phase === 'over' ? [match.cue] : match.sim.balls;
   scene.render(visibleBalls, previous, alpha, dt, cue, pull, guides, match.phase === 'place' ? { p: placement, valid: match.valid(placement) } : undefined, match.phase === 'moving' || !!pending, aimPoint);
 }
-sync(); requestAnimationFrame(frame);
+window.addEventListener('storage', event => {
+  if (event.key === `billiards.${bestScoreKey(match.mode)}`) syncScoreboard();
+});
+sync(); syncScoreboard(); requestAnimationFrame(frame);
