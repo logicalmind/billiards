@@ -48,7 +48,7 @@ ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`
 <div class="pocket-history"><div class="pocket-history-header"><h3 id="pocket-title">Balls sunk</h3><p id="streaks" class="streaks" role="status"></p></div>
 <p class="pocket-empty" id="pocket-empty">No balls sunk yet.</p><ol class="pocket-runs" id="pocket-list" role="list" aria-labelledby="pocket-title" hidden></ol></div></section>
 <aside class="console" aria-label="Shot controls"><header><p class="eyebrow">AT THE TABLE</p><h2>Shot controls</h2></header>
-<div class="control-block power-block"><div class="row"><label for="power">Power</label><output id="power-value" for="power">55%</output></div><input id="power" type="range" min="3" max="100" value="55"><div class="scale-labels"><span>SOFT</span><span>BREAK</span></div></div>
+<div class="control-block power-block"><div class="row"><label for="power">Power</label><output id="power-value" for="power">100%</output></div><input id="power" type="range" min="3" max="100" value="100"><div class="scale-labels"><span>SOFT</span><span>BREAK</span></div></div>
 <div class="control-block"><div class="row"><span>Tip position</span><button id="center-tip" class="quiet" type="button">Center</button></div>
 <div class="tip-layout"><div class="face" id="face" aria-hidden="true"><i class="face-grid"></i><i class="tip-dot"></i></div><div class="spin-ranges"><label for="side">Side spin</label><input type="range" min="-100" max="100" value="0" id="side"><label for="height">Follow / draw</label><input type="range" min="-100" max="100" value="0" id="height"></div></div></div>
 <div class="control-block aim-block"><p class="row">Aim guides</p>

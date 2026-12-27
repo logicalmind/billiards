@@ -73,7 +73,8 @@ test('plays a break in both match modes and takes a free-play shot', async ({ pa
     await page.locator(`[data-mode=${mode}]`).click();
     await expect(page.locator('#status')).toContainText('head string');
     await page.getByRole('button', { name: 'Place cue ball' }).click();
-    await page.getByLabel('Power').fill('100');
+    await expect(page.getByLabel('Power')).toHaveValue('100');
+    await expect(page.locator('#power-value')).toHaveText('100%');
     if (mode === 'eight') await page.evaluate(() => {
       const stage = document.querySelector<HTMLElement>('#stage')!;
       const metrics = document.createElement('meta'); metrics.id = 'break-profile'; document.head.append(metrics);
