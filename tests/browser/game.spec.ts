@@ -314,13 +314,19 @@ test('groups pocketed balls in order and counts combos individually', async ({ p
   await page.evaluate(async () => {
     const url = '/src/rules/match.ts';
     const { Match }: typeof import('../../src/rules/match') = await import(url);
-    const drops = [[12, 4], [3], [], [5]], release = Match.prototype.release;
+    const drops = [[12, 4], [3], [], [5]], { prepare, release } = Match.prototype;
+    Match.prototype.prepare = function () {
+      if (drops.length === 3) this.sim.put(1, { x: this.cue.p.x + 1.3, y: this.cue.p.y });
+      return prepare.call(this);
+    };
     Match.prototype.release = function (shot) {
       release.call(this, { ...shot, power: 0 });
+      const longShot = drops.length === 3;
       this.sim.events = (drops.shift() ?? []).map((ball, time) => {
         this.sim.balls.find(b => b.id === ball)!.pocket = 0;
-        return { kind: 'pocket', ball, pocket: 0, time };
+        return { kind: 'pocket', ball, pocket: 0, time: time + 1 };
       });
+      if (longShot) this.sim.events.unshift({ kind: 'ball', a: 0, b: 1, time: 0 });
     };
   });
   const empty = page.getByText('No balls sunk yet.');
@@ -342,24 +348,25 @@ test('groups pocketed balls in order and counts combos individually', async ({ p
   await shoot.click();
   await expect(balls).toHaveText(['12', '4', '3']);
   await expect(streak).toHaveText('3-ball streak');
-  await expect(score).toHaveText('400');
-  await expect(best).toHaveText('400');
+  await expect(score).toHaveText('460');
+  await expect(best).toHaveText('460');
+  await expect(page.locator('.run-points').first()).toHaveText('460 pts · +60 for distance');
   await expect(page.locator('#score-comparison')).toHaveText('New personal best!');
   await shoot.click();
   await expect(streak).toBeEmpty();
   await shoot.click();
   await expect(balls).toHaveText(['12', '4', '3', '5']);
   await expect(page.getByRole('list', { name: '3 in a row' }).getByRole('listitem')).toHaveText(['12', '4', '3']);
-  await expect(score).toHaveText('500');
+  await expect(score).toHaveText('560');
   await expect(page.getByRole('list', { name: '1 ball', exact: true }).getByRole('listitem')).toHaveText(['5']);
   await page.getByRole('button', { name: 'New rack' }).click();
   await expect(empty).toBeVisible();
   await expect(balls).toHaveCount(0);
   await expect(score).toHaveText('0');
-  await expect(best).toHaveText('500');
+  await expect(best).toHaveText('560');
   await page.reload();
   await expect(score).toHaveText('0');
-  await expect(best).toHaveText('500');
+  await expect(best).toHaveText('560');
 });
 
 test('shows the current score and saves an independent best for each mode', async ({ page }) => {

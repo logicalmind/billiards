@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { FOOT, HEAD, legalPlacement, vec } from '../src/table/geometry';
+import { D, FOOT, HEAD, legalPlacement, vec } from '../src/table/geometry';
 import type { ShotEvent } from '../src/physics/simulation';
 import { adjudicate, Match, type Situation } from '../src/rules/match';
-import { rackScores, scoreRun } from '../src/rules/scoring';
+import { distanceBonus, rackScores, scoreRun } from '../src/rules/scoring';
 const hit = (b: number): ShotEvent => ({ kind: 'ball', a: 0, b, time: 0 });
 const drop = (ball: number): ShotEvent => ({ kind: 'pocket', ball, pocket: 0, time: 1 });
 const rail = (ball: number): ShotEvent => ({ kind: 'rail', ball, time: .5 });
@@ -77,9 +77,35 @@ it('compares the higher individual score, regardless of who wins the match', () 
   expect(match.place(match.suggest()!)).toBe(true);
   finishShot(match, hit(1), drop(1), drop(2));
   finishShot(match, hit(3), rail(3));
+  match.sim.put(3, vec(match.cue.p.x + D + .05, match.cue.p.y));
   finishShot(match, hit(3), drop(3), drop(9));
   expect(match.winner).toBe(1);
   expect(rackScores(match.pocketRuns)).toEqual({ players: [275, 225], rack: 275 });
+});
+it('awards distance points in 20 cm steps up to 100 points', () => {
+  expect([-.01, .199, .2, .4, 1.99, 2, 2.8].map(distanceBonus)).toEqual([0, 0, 10, 20, 90, 100, 100]);
+});
+it('uses the pre-shot gap to the first hit once per scoring shot, exempting the break and scratches', () => {
+  const match = new Match('free', 2);
+  match.sim.put(0, vec(-.7));
+  match.sim.put(1, vec(.5 + D));
+  finishShot(match, hit(1), drop(4));
+  expect(scoreRun(match.pocketRuns[0])).toBe(100);
+
+  match.sim.put(2, vec(-.7 + D + .05, .1));
+  match.sim.put(3, vec(-.7 + D + .1, -.1));
+  expect(match.prepare()).toBe(true);
+  match.release({ angle: 0, power: 0, offset: vec() });
+  match.sim.put(1, vec(-.45, .25));
+  match.sim.balls[2].pocket = match.sim.balls[3].pocket = 0;
+  match.sim.events.push(hit(1), hit(2), drop(3), drop(2));
+  expect(match.tick()).toBe(true);
+  expect(match.pocketRuns[0].distanceBonus).toBe(60);
+  expect(scoreRun(match.pocketRuns[0])).toBe(510);
+
+  match.sim.put(1, vec(.5 + D));
+  finishShot(match, hit(1), drop(5), drop(0));
+  expect(rackScores(match.pocketRuns).rack).toBe(510);
 });
 it('skips residual spin without moving balls or bypassing foul and turn rules', () => {
   const match = new Match('nine', 2);
@@ -129,9 +155,9 @@ it('tracks streaks by shooter and marks respotted balls in the history', () => {
   expect(match.activePocketRun?.player).toBe(1);
   expect(match.pocketRuns.slice(1)).toEqual([
     { player: 0, scoring: false, balls: [{ ball: 1, respotted: false }] },
-    { player: 1, scoring: true, balls: [{ ball: 9, respotted: false }] },
+    { player: 1, scoring: true, balls: [{ ball: 9, respotted: false }], distanceBonus: 70 },
   ]);
-  expect(rackScores(match.pocketRuns)).toEqual({ players: [0, 100], rack: 100 });
+  expect(rackScores(match.pocketRuns)).toEqual({ players: [0, 170], rack: 170 });
 });
 it('enforces match phases and respots without overlap', () => {
   const m = new Match('nine', 2);

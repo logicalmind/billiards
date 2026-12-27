@@ -4,7 +4,7 @@ import { TableScene } from './render/table-scene';
 import { ballColor, ballStyleIds, ballStylePreference, ballStyles, randomBallStyle, type BallStyle } from './render/ball-styles';
 import { randomTableStyle, tableStyleIds, tableStylePreference, tableStyles } from './render/table-styles';
 import { Match, targets } from './rules/match';
-import { BALL_POINTS, RUN_BONUS, SEQUENCE_BONUS, rackScores, scoreRun } from './rules/scoring';
+import { BALL_POINTS, RUN_BONUS, SEQUENCE_BONUS, DISTANCE_STEP_CM, DISTANCE_STEP_POINTS, MAX_DISTANCE_BONUS, rackScores, scoreRun } from './rules/scoring';
 import { FixedClock, type Shot } from './physics/simulation';
 import { spinContactSpeed } from './physics/cloth';
 import { aimAt, autoAim, boundPlacement, dragSurface, spinControl } from './input/shot-controls';
@@ -39,6 +39,7 @@ ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`
 </dl><p id="player-scores" hidden></p><p id="score-comparison"></p></div>
 <details class="score-help"><summary>How scoring works</summary>
 <p>Earn ${BALL_POINTS} points for each legally sunk object ball, plus ${RUN_BONUS} for each additional ball in the same run. Add ${SEQUENCE_BONUS} more each time the next ball is one number higher or lower (like 3–4–5 or 5–4–3). Combo shots count in pocket order. A miss, foul, or change of turn ends the run. Respotted balls earn no points.</p>
+<p><strong>Distance bonus:</strong> After the break, a legal shot that sinks a ball earns ${DISTANCE_STEP_POINTS} extra points per full ${DISTANCE_STEP_CM} cm of starting gap between the cue ball and the first ball it hits, up to ${MAX_DISTANCE_BONUS}. The bonus counts once per shot, even on combos.</p>
 <p>Scores update after each shot. In two-player games, the current score is the higher of the two scores. Free play, 8-Ball, and 9-Ball each save their own best score in this browser.</p></details>
 </div>
 <div class="pocket-history"><div class="pocket-history-header"><h3 id="pocket-title">Balls sunk</h3><p id="streaks" class="streaks" role="status"></p></div>
@@ -204,7 +205,8 @@ function syncPocketHistory() {
     }
     const points = document.createElement('span');
     points.className = 'run-points';
-    points.textContent = `${formatPoints(scoreRun(run))} pts`;
+    const distance = run.distanceBonus ? ` · +${formatPoints(run.distanceBonus)} for distance` : '';
+    points.textContent = `${formatPoints(scoreRun(run))} pts${distance}`;
     group.append(label, order, points);
     return group;
   }));

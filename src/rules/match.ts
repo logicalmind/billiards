@@ -1,12 +1,13 @@
-import { FOOT, HEAD, legalPlacement, placementNear, respot, vec, type V2 } from '../table/geometry';
+import { D, FOOT, HEAD, legalPlacement, length, placementNear, respot, sub, vec, type V2 } from '../table/geometry';
 import { rack, type Mode } from '../table/rack';
 import { Simulation, type Shot, type ShotEvent } from '../physics/simulation';
+import { distanceBonus } from './scoring';
 
 export type Group = 'solids' | 'stripes';
 export type Player = 0 | 1;
 export type Phase = 'place' | 'aim' | 'stroke' | 'moving' | 'over';
 type Foul = 'Scratch' | 'No object ball contacted' | 'Wrong ball first' | 'Illegal break' | 'No rail or pocket after contact';
-export type PocketRun = { player: Player; scoring: boolean; balls: { ball: number; respotted: boolean }[] };
+export type PocketRun = { player: Player; scoring: boolean; balls: { ball: number; respotted: boolean }[]; distanceBonus?: number };
 export const group = (id: number): Group | undefined => id > 8 ? 'stripes' : id > 0 && id < 8 ? 'solids' : undefined;
 const other = (player: Player): Player => player === 0 ? 1 : 0;
 export function summarize(events: readonly ShotEvent[]) {
@@ -79,7 +80,8 @@ export class Match {
   readonly pocketRuns: PocketRun[] = [];
   private openRun?: PocketRun;
   get activePocketRun() { return this.openRun; }
-  private before?: Situation;
+  private before?: { situation: Situation; hitGaps: Map<number, number> };
+  private firstShot = true;
   constructor(readonly mode: Mode, seed: number) {
     this.sim = new Simulation(rack(mode, seed)); this.opening = mode !== 'free';
     this.phase = this.opening ? 'place' : 'aim';
@@ -96,7 +98,15 @@ export class Match {
   }
   prepare() {
     if (this.phase !== 'aim') return false;
-    this.before = this.situation; this.phase = 'stroke'; return true;
+    const situation = this.situation, hitGaps = new Map<number, number>();
+    if (!this.firstShot) {
+      const cue = this.cue.p;
+      for (const ball of this.sim.balls) {
+        if (ball.id && ball.pocket === undefined) hitGaps.set(ball.id, length(sub(cue, ball.p)) - D);
+      }
+    }
+    this.before = { situation, hitGaps };
+    this.phase = 'stroke'; return true;
   }
   release(shot: Shot) {
     if (this.phase !== 'stroke') return;
@@ -117,7 +127,7 @@ export class Match {
     return this.finishShot();
   }
   private finishShot() {
-    const before = this.before!, summary = summarize(this.sim.events);
+    const { situation: before, hitGaps } = this.before!, summary = summarize(this.sim.events);
     const result = resolveShot(before, summary);
     const shooter = before.player, pocketed = summary.made.filter(ball => ball !== 0);
     const scored = pocketed.length > 0 && !summary.made.includes(0) && !result.foul && (result.winner === undefined || result.winner === shooter);
@@ -128,12 +138,18 @@ export class Match {
         this.pocketRuns.push(run);
       }
       for (const ball of pocketed) run.balls.push({ ball, respotted: ball === result.spot });
+      // Use the starting gap to the first ball actually hit, not the eventual pot or cue path length.
+      const gap = summary.first === undefined ? undefined : hitGaps.get(summary.first);
+      if (scored && gap !== undefined && pocketed.some(ball => ball !== result.spot)) {
+        const bonus = distanceBonus(gap);
+        if (bonus) run.distanceBonus = (run.distanceBonus ?? 0) + bonus;
+      }
     }
     this.openRun = scored && result.player === shooter ? run : undefined;
     this.player = result.player; this.groups = result.groups; this.winner = result.winner;
     if (result.spot !== undefined) this.sim.put(result.spot, respot(this.occupied));
     const cleared = this.mode === 'free' && this.sim.balls.every(b => b.id === 0 || b.pocket !== undefined);
-    this.opening = false; this.message = cleared ? 'You Win!' : result.message;
+    this.opening = this.firstShot = false; this.message = cleared ? 'You Win!' : result.message;
     this.phase = cleared || result.winner !== undefined ? 'over' : result.place ? 'place' : 'aim';
     if (this.phase === 'over' && this.cue.pocket !== undefined) this.sim.put(0, this.suggest() ?? vec(-FOOT));
     return true;
