@@ -300,12 +300,35 @@ test('fits the wide table and shot controls without resetting the shot and remem
   await expect(page.getByRole('button', { name: 'Take shot' })).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel('Power')).toBeInViewport({ ratio: 1 });
 
+  await page.evaluate(async () => {
+    const url = '/src/render/table-scene.ts';
+    const { TableScene }: typeof import('../../src/render/table-scene') = await import(url);
+    const render = TableScene.prototype.render;
+    TableScene.prototype.render = function (...args) {
+      render.apply(this, args);
+      const { collisionArrow, ricochetContact } = this as unknown as {
+        collisionArrow: { visible: boolean; rotation: { z: number } };
+        ricochetContact: { visible: boolean };
+      };
+      this.canvas.dataset.spinPointer = collisionArrow.visible ? collisionArrow.rotation.z.toFixed(5) : 'hidden';
+      this.canvas.dataset.spinContact = String(ricochetContact.visible);
+    };
+  });
   const spin = page.getByRole('button', { name: 'Spin', exact: true });
+  await expect(table).toHaveAttribute('data-spin-pointer', 'hidden');
   await spin.click();
-  const spinPanel = page.getByRole('dialog', { name: 'Spin' });
+  await expect(table).toHaveAttribute('data-spin-contact', 'true');
+  await expect(table).toHaveAttribute('data-spin-pointer', '0.00000');
+  const spinPanel = page.getByRole('region', { name: 'Spin' });
   await spinPanel.getByLabel('Side spin').fill('25');
-  await spinPanel.getByRole('button', { name: 'Close' }).click();
-  await expect(spin).toBeFocused();
+  await expect(table).toHaveAttribute('data-spin-pointer', /^0\.0+[^0]/);
+  await expect(page.getByRole('button', { name: 'Take shot' })).toBeEnabled();
+  await expect(table).toBeInViewport({ ratio: 1 });
+  expect((await spinPanel.boundingBox())!.y).toBeGreaterThan((await table.boundingBox())!.y + (await table.boundingBox())!.height);
+  await spin.click();
+  await expect(spinPanel).toBeHidden();
+  await expect(spin).toHaveAttribute('aria-expanded', 'false');
+  await expect(table).toHaveAttribute('data-spin-pointer', 'hidden');
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });
@@ -345,27 +368,126 @@ test('fits the wide table and shot controls without resetting the shot and remem
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await expect(page.getByLabel('Power')).toBeInViewport({ ratio: 1 });
   await expect(spin).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 390, height: 480 });
+  await spin.click();
+  await expect(spinPanel.getByLabel('Follow / draw')).toBeInViewport({ ratio: 1 });
+  await expect(table).toBeInViewport({ ratio: 1 });
+  await spin.click();
 
   await page.setViewportSize({ width: 1600, height: 950 });
   await toggle.uncheck();
   expect((await table.boundingBox())!.width).toBeCloseTo(compact.width, 0);
 });
 
-test('keeps the full-width table the same size through cue impact', async ({ page }, info) => {
+test('keeps the full-width table stable across two shots and draws the cue over the rail', async ({ page }, info) => {
   await page.setViewportSize(info.project.name.startsWith('touch') ? { width: 390, height: 480 } : { width: 1600, height: 480 });
   await page.getByRole('checkbox', { name: 'Full width' }).check();
+  await page.getByRole('button', { name: 'Spin', exact: true }).click();
   const stage = page.locator('#stage');
+  await page.evaluate(async () => {
+    const matchUrl = '/src/rules/match.ts', sceneUrl = '/src/render/table-scene.ts';
+    const { Match }: typeof import('../../src/rules/match') = await import(matchUrl);
+    const { TableScene }: typeof import('../../src/render/table-scene') = await import(sceneUrl);
+    const release = Match.prototype.release, render = TableScene.prototype.render;
+    let shots = 0;
+    Match.prototype.release = function (shot) {
+      release.call(this, { ...shot, power: 0 });
+      if (++shots === 1) {
+        this.sim.put(0, { x: -1.235, y: 0 });
+        this.sim.put(1, { x: -.7, y: 0 });
+        this.sim.balls.find(ball => ball.id === 15)!.pocket = 0;
+        this.sim.events.push({ kind: 'pocket', ball: 15, pocket: 0, time: 0 });
+      }
+      this.cue.v.x = .12;
+    };
+    TableScene.prototype.render = function (...args) {
+      render.apply(this, args);
+      const { cue } = this as unknown as { cue: { visible: boolean; position: { x: number }; children: { material: { depthTest: boolean } }[] } };
+      this.canvas.dataset.cueOverRail = String(cue.visible && cue.position.x < -1.27 && cue.children.every(mesh => !mesh.material.depthTest));
+    };
+  });
   const aimSize = await stage.evaluate(stage => {
     const size = () => `${stage.clientWidth}x${stage.clientHeight}`;
+    let shot = 0;
     new MutationObserver(() => {
       const phase = (stage as HTMLElement).dataset.phase;
-      if (phase) stage.setAttribute(`data-size-${phase}`, size());
+      if (phase === 'stroke') shot++;
+      if (phase) stage.setAttribute(`data-size-${phase}-${shot}`, size());
     }).observe(stage, { attributes: true, attributeFilter: ['data-phase'] });
     return size();
   });
-  await page.getByRole('button', { name: 'Take shot' }).click();
-  await expect(stage).toHaveAttribute('data-size-stroke', aimSize);
-  await expect(stage).toHaveAttribute('data-size-moving', aimSize);
+  const shoot = page.getByRole('button', { name: 'Take shot' });
+  for (const shot of [1, 2]) {
+    await shoot.click();
+    for (const phase of ['stroke', 'moving', 'aim']) await expect(stage).toHaveAttribute(`data-size-${phase}-${shot}`, aimSize);
+    if (shot === 1) await expect(stage.locator('canvas')).toHaveAttribute('data-cue-over-rail', 'true');
+  }
+});
+
+test('keeps the table in place when the target changes or a foul gives ball-in-hand', async ({ page }, info) => {
+  await page.setViewportSize(info.project.name.startsWith('touch') ? { width: 390, height: 480 } : { width: 1024, height: 480 });
+  await page.getByRole('checkbox', { name: 'Full width' }).check();
+  await page.locator('[data-mode=nine]').click();
+  await page.getByRole('button', { name: 'Place cue ball' }).click();
+  await page.evaluate(async () => {
+    const url = '/src/rules/match.ts';
+    const { Match }: typeof import('../../src/rules/match') = await import(url);
+    const release = Match.prototype.release;
+    let shots = 0;
+    Match.prototype.release = function (shot) {
+      release.call(this, { ...shot, power: 0 });
+      if (++shots === 1) {
+        this.sim.balls.find(ball => ball.id === 1)!.pocket = 0;
+        this.sim.events.push({ kind: 'ball', a: 0, b: 1, time: 0 }, { kind: 'pocket', ball: 1, pocket: 0, time: .1 });
+      } else {
+        this.sim.events.push({ kind: 'ball', a: 0, b: 3, time: 0 });
+      }
+    };
+  });
+  const stage = page.locator('#stage'), shoot = page.getByRole('button', { name: 'Take shot' });
+  const before = await stage.boundingBox();
+  await shoot.click();
+  await expect(page.locator('#target')).toHaveText('FIRST HIT · 2');
+  expect(await stage.boundingBox()).toEqual(before);
+  await shoot.click();
+  await expect(page.getByRole('button', { name: 'Place cue ball' })).toBeVisible();
+  expect(await stage.boundingBox()).toEqual(before);
+});
+
+test('resizes and redraws the WebGL buffer in the same frame', async ({ page }) => {
+  const canvas = page.locator('#stage canvas');
+  const originalWidth = await canvas.getAttribute('width');
+  await page.evaluate(async () => {
+    const url = '/src/render/table-scene.ts';
+    const { TableScene }: typeof import('../../src/render/table-scene') = await import(url);
+    const render = TableScene.prototype.render;
+    const observed = new WeakSet<object>();
+    let frame = 0, drawing = false;
+    TableScene.prototype.render = function (...args) {
+      const { renderer } = this as unknown as { renderer: import('three').WebGLRenderer };
+      if (!observed.has(renderer)) {
+        observed.add(renderer);
+        const resize = renderer.setDrawingBufferSize, draw = renderer.render;
+        let resizedAt = 0;
+        renderer.setDrawingBufferSize = (...size) => {
+          resizedAt = drawing ? frame : -1;
+          resize.apply(renderer, size);
+        };
+        renderer.render = (...scene) => {
+          draw.apply(renderer, scene);
+          if (resizedAt) this.canvas.dataset.resizeRedrawn = String(resizedAt === frame);
+        };
+        this.canvas.dataset.watchResize = 'true';
+      }
+      frame++;
+      drawing = true;
+      try { render.apply(this, args); } finally { drawing = false; }
+    };
+  });
+  await expect(canvas).toHaveAttribute('data-watch-resize', 'true');
+  await page.setViewportSize({ width: 750, height: 610 });
+  await expect(canvas).not.toHaveAttribute('width', originalWidth!);
+  await expect(canvas).toHaveAttribute('data-resize-redrawn', 'true');
 });
 
 test('groups pocketed balls in order and counts combos individually', async ({ page }) => {
@@ -771,7 +893,7 @@ test('fine aim nudges in hundredths of a degree', async ({ page }) => {
   await expect.poll(async () => Number(await stage.getAttribute('data-released-angle'))).toBeCloseTo(.025, 6);
 });
 
-test('wheel zoom anchors to the cursor and resets at cue impact', async ({ page }, info) => {
+test('wheel zoom anchors to the cursor and persists through cue impact until reset', async ({ page }, info) => {
   test.skip(info.project.name.startsWith('touch'), 'Physical mouse-wheel interaction');
   const canvas = page.locator('#stage canvas');
   await canvas.scrollIntoViewIfNeeded();
@@ -814,8 +936,12 @@ test('wheel zoom anchors to the cursor and resets at cue impact', async ({ page 
   const stroke = JSON.parse((await canvas.getAttribute('data-test-stroke-view'))!);
   const moving = JSON.parse((await canvas.getAttribute('data-test-moving-view'))!);
   expect(stroke.width).toBeCloseTo(full.width / 3, 5);
-  expect(moving.width).toBeCloseTo(full.width, 5);
-  expect(moving.x).toBeCloseTo(full.x, 5);
+  expect(moving.width).toBeCloseTo(zoomed.width, 5);
+  expect(moving.x).toBeCloseTo(zoomed.x, 5);
+  expect(moving.y).toBeCloseTo(zoomed.y, 5);
+  await page.getByRole('button', { name: 'Reset view' }).click();
+  await expect.poll(async () => (await readView()).width).toBeCloseTo(full.width, 5);
+  await expect.poll(async () => (await readView()).x).toBeCloseTo(full.x, 5);
   expect(moving.y).toBeCloseTo(full.y, 5);
 });
 

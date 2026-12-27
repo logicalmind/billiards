@@ -13,7 +13,7 @@ const wx = HALF_X + .152, wy = HALF_Y + .149;
 const guideZ = 2 * R + .002; // Draw the aiming overlays above the cushions and pocket lips.
 // Keep the visible dots off-center so even spin without translation reads from above.
 const cueRestOrientation = new T.Quaternion().setFromUnitVectors(new T.Vector3(.43, .31, .85).normalize(), new T.Vector3(0, 0, 1));
-type Guides = { length: number; collision: boolean; ricochet: boolean; allCollisions: boolean };
+type Guides = { length: number; collision: boolean; ricochet: boolean; allCollisions: boolean; minCollisionReach?: number };
 function pathDots(segments: AimSegment[], spacing = .018) {
   const dots: V2[] = [];
   let next = 0;
@@ -56,6 +56,8 @@ export class TableScene {
   private viewCenter = vec();
   private zoom = 1;
   private cue = new T.Group();
+  private viewportSize?: { width: number; height: number; pixelRatio: number };
+  private resizePending = true;
   private guide = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#e6ead2', transparent: true, opacity: .55, depthWrite: false }));
   private collisionArrow = new T.Group();
   private ricochetGuide = new T.InstancedMesh(new T.CircleGeometry(.0038, 12), new T.MeshBasicMaterial({ color: '#dbb986', opacity: .73, toneMapped: false, transparent: true, depthWrite: false }), 2048);
@@ -160,7 +162,7 @@ export class TableScene {
     this.ballStyleId = id;
     this.lastStill = '';
   }
-  constructor(holder: HTMLElement, style: TableStyleId = 'classic', ballStyle: BallStyleId = 'classic') {
+  constructor(private readonly holder: HTMLElement, style: TableStyleId = 'classic', ballStyle: BallStyleId = 'classic') {
     this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
     this.canvas = this.renderer.domElement;
     this.canvas.setAttribute('aria-label', 'Pool table'); this.canvas.setAttribute('aria-hidden', 'true');
@@ -174,11 +176,13 @@ export class TableScene {
     this.setStyle(style);
     this.cue.position.z = R;
     const section = (color: string, from: number, to: number, r1: number, r2: number) => {
-      const mesh = new T.Mesh(new T.CylinderGeometry(r1,r2,to-from,16), new T.MeshStandardMaterial({ color, roughness: .43 }));
+      // The overhead cue is a visual guide held above the rail, not part of the table geometry.
+      const mesh = new T.Mesh(new T.CylinderGeometry(r1,r2,to-from,16), new T.MeshStandardMaterial({ color, roughness: .43, depthTest: false, depthWrite: false }));
+      mesh.renderOrder = 10;
       mesh.rotation.z = -Math.PI / 2; mesh.position.x = -(from + to) / 2; this.cue.add(mesh);
     };
     section('#8cb1bd', 0, .005, .0058, .0058); section('#f1dfb8', .005, .029, .0058, .0063);
-    section('#c99a62', .029, .69, .0063, .0104); section('#6f311e', .69, .79, .0104, .012);
+    section('#e2bb84', .029, .69, .0063, .0104); section('#6f311e', .69, .79, .0104, .012);
     section('#232825', .79, 1.12, .012, .015); section('#7a3921', 1.12, 1.38, .015, .016);
     section('#a88a50', 1.38, 1.391, .016, .016); section('#242421', 1.391, 1.42, .016, .017);
     // The shaft scales to the arrow length and the fixed-size head sits at the tip.
@@ -221,7 +225,8 @@ export class TableScene {
       const label = id ? put(sticker, new T.MeshBasicMaterial({ map: numberTexture(id, finish), transparent: true, depthWrite: false, toneMapped: false }), 0, 0, 2 * R + .003) : undefined;
       this.nodes.push({ mesh, shadow, label, rest, spin });
     }
-    const observer = new ResizeObserver(() => this.resize(holder)); observer.observe(holder); this.resize(holder);
+    const observer = new ResizeObserver(() => { this.resizePending = true; });
+    observer.observe(holder);
   }
   private batchTable(table: T.Group) {
     const groups = new Map<T.Material, T.Mesh[]>();
@@ -298,11 +303,15 @@ export class TableScene {
     this.placeMarkers(this.impactMarkers, impacts);
   }
   private resize(holder: HTMLElement) {
-    const w = Math.max(1, holder.clientWidth), h = Math.max(1, holder.clientHeight), ratio = w / h;
-    const viewX = Math.max(wx + .085, (wy + .071) * ratio);
+    const width = Math.max(1, holder.clientWidth), height = Math.max(1, holder.clientHeight);
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, width < 620 ? 1.4 : 1.65);
+    const previous = this.viewportSize;
+    if (previous?.width === width && previous.height === height && previous.pixelRatio === pixelRatio) return;
+    this.viewportSize = { width, height, pixelRatio };
+    const ratio = width / height, viewX = Math.max(wx + .085, (wy + .071) * ratio);
     this.fullView = vec(viewX, viewX / ratio);
     this.updateView();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 620 ? 1.4 : 1.65)); this.renderer.setSize(w, h, false);
+    this.renderer.setDrawingBufferSize(width, height, pixelRatio);
   }
   private updateView() {
     const half = scale(this.fullView, 1 / this.zoom), limit = sub(this.fullView, half);
@@ -335,6 +344,12 @@ export class TableScene {
       -this.camera.top + (this.camera.top - this.camera.bottom) * (clientY - rect.top) / rect.height);
   }
   render(balls: Ball[], previous: Map<number, V2>, alpha: number, dt: number, shot?: Shot, pull = 0, guides?: Guides, placement?: { p: V2; valid: boolean }, animating = false, aimPoint?: V2) {
+    // Changing the drawing buffer clears it. Resize here so the table is redrawn
+    // before the browser can present an empty canvas between animation frames.
+    if (this.resizePending) {
+      this.resizePending = false;
+      this.resize(this.holder);
+    }
     const uprightId = aimPoint && balls.find(b => b.id !== 0 && b.pocket === undefined && length(sub(b.p, aimPoint)) <= R && atRest(b))?.id;
     const dropping = balls.some(b => b.pocket !== undefined && !(placement && b.id === 0) && (this.nodes[b.id].ref !== b || (this.nodes[b.id].drop ?? 0) < .24));
     if (!animating && !dropping) {
@@ -394,7 +409,7 @@ export class TableScene {
             // ball's line fills whatever the cue path did not use. With the aim
             // line hidden there is no total to complete, so keep the short stub.
             const drawn = segments.reduce((sum, { from, to }) => sum + length(sub(to, from)), 0);
-            const reach = guides.length > 0 ? guides.length - drawn : .2;
+            const reach = Math.max(guides.minCollisionReach ?? 0, guides.length > 0 ? guides.length - drawn : .2);
             if (reach >= .06) {
               const start = add(target.p, scale(direction, R * 1.14));
               const shaft = reach - .032;

@@ -4,6 +4,7 @@
 #appearance-options { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 #settings-home, #guide-options { display: contents; }
 .compact-tools, #compact-power { display: none; }
+.table-view-controls { display: contents; }
 .appearance-field { display: grid; gap: 3px; color: var(--gold); font-size: .78rem; }
 .appearance-field select {
   min-block-size: 2.25rem;
@@ -55,12 +56,27 @@
 [data-full-width] .intro h1 { font-size: clamp(1.2rem, 2.5vw, 1.7rem); }
 [data-full-width] .match-options { display: flex; align-items: center; flex-wrap: wrap; }
 [data-full-width] .workspace { display: flex; align-items: stretch; min-block-size: 0; }
-[data-full-width] .table-panel { display: flex; flex: 1; flex-direction: column; min-inline-size: 0; }
+[data-full-width] .table-panel { display: flex; flex: 1; flex-direction: column; min-inline-size: 0; overflow: visible; }
 [data-full-width] .table-panel > :not(.table-stage) { flex: none; }
 [data-full-width] .table-stage { aspect-ratio: 1.84; min-block-size: 4rem; }
 [data-full-width] .table-stage canvas { position: absolute; inset: 0; }
-[data-full-width] .table-header { padding: .25rem .6rem; gap: .2rem .65rem; }
+[data-full-width] .table-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: .25rem .6rem;
+  gap: .2rem .65rem;
+}
 [data-full-width] .table-header h2 { font-size: 1rem; }
+[data-full-width] .table-header-tools { display: contents; }
+[data-full-width] .table-view-controls { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; }
+@container pool-table (min-width: 51rem) {
+  [data-full-width] .table-header { grid-template-columns: minmax(0, 1fr) auto auto; }
+  [data-full-width] .table-view-controls { grid-column: auto; }
+}
+@media (max-width: 32rem) and (max-height: 36rem) {
+  [data-full-width] .intro > :first-child { display: none; }
+}
 [data-full-width] .compact-tools { display: flex; flex-wrap: wrap; gap: .3rem; }
 [data-full-width] .table-footer {
   grid-template: 'shot shot' 'status rack' 'power power' / minmax(0, 1fr) auto;
@@ -70,15 +86,46 @@
 [data-full-width] #compact-power { grid-area: power; display: flex; align-items: center; gap: .6rem; }
 [data-full-width] .power-block { flex: 1; display: flex; align-items: center; gap: .6rem; padding: 0; border: 0; }
 [data-full-width] .power-block input { min-inline-size: 0; min-block-size: 44px; margin: 0; }
-[data-full-width] #place-arrows { margin-block-start: .25rem; }
+.view-reset { min-block-size: 44px; }
+#spin-dock { padding: .25rem .6rem; border-block-start: 1px solid var(--line); background: #191c17; }
+#spin-dock .control-block { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .75rem; max-inline-size: 38rem; margin-inline: auto; padding: 0; border: 0; }
+#spin-dock .control-block > .row { flex-wrap: wrap; }
+#spin-dock .quiet { min-block-size: 44px; }
+#spin-dock .tip-layout { grid-template-columns: 3rem minmax(0, 1fr); margin: 0; gap: .6rem; }
+#spin-dock .spin-ranges { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 .4rem; }
+@container pool-table (max-width: 27rem) {
+  #spin-dock .control-block > .row > span { display: none; }
+}
+@media (pointer: coarse) { #spin-dock .spin-ranges input { min-block-size: 32px; } }
+/* Keep placement in the same row as aiming, rather than growing the footer. */
+[data-full-width] .shot-action:has(#place-arrows:not([hidden])) {
+  display: grid;
+  grid-template-columns: repeat(2, 2.75rem) minmax(0, 1fr) repeat(2, 2.75rem);
+  column-gap: .25rem;
+}
+[data-full-width] .shot-action:has(#place-arrows:not([hidden])) :is(.shot-row, #place-arrows) { display: contents; }
+[data-full-width] .shot-action:has(#place-arrows:not([hidden])) :is(#left, #right, #up, #down, #shoot) { grid-row: 1; }
+[data-full-width] #left { grid-column: 1; }
+[data-full-width] #up { grid-column: 2; }
+[data-full-width] #shoot { grid-column: 3; }
+[data-full-width] #down { grid-column: 4; }
+[data-full-width] #right { grid-column: 5; }
+[data-full-width] .shot-action:not(:has(#place-arrows:not([hidden]))) :is(#left, #right, #shoot) { grid-column: auto; }
+[data-full-width] .shot-action:has(#place-arrows:not([hidden])) #shoot { justify-content: center; padding-inline: .2rem; line-height: 1.1; text-align: center; }
+[data-full-width] .shot-action:has(#place-arrows:not([hidden])) #shoot [aria-hidden] { display: none; }
+[data-full-width] .aim-feedback { grid-column: 1 / -1; }
 /* Keep the feedback row during the stroke, and let Stop spin reuse the rack slot. */
 [data-full-width] .shot-status { display: contents; }
-[data-full-width] #status { grid-area: status; }
+[data-full-width] #status { grid-area: status; min-block-size: max(44px, 3lh); line-height: 1.25; }
 [data-full-width] #stop-spin { grid-area: rack; justify-self: end; }
 [data-full-width] .table-footer:has(#stop-spin:not([hidden])) .rack-button { visibility: hidden; }
 [data-full-width] .scoreboard { padding: .25rem .6rem; }
-[data-full-width] .scoreboard [role=status], [data-full-width] .score-totals { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .85rem; margin: 0; }
+[data-full-width] .scoreboard [role=status] { display: grid; gap: .2rem .85rem; }
+[data-full-width] .score-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: baseline; gap: .2rem .85rem; margin: 0; }
 [data-full-width] .score-totals > div { display: flex; align-items: baseline; gap: .35rem; border: 0; padding: 0; background: none; }
+@container pool-table (min-width: 45rem) {
+  [data-full-width] .scoreboard [role=status] { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); align-items: baseline; }
+}
 [data-full-width] .score-totals dd { font-size: .9rem; }
 @container pool-table (min-width: 63rem) {
   [data-full-width] .table-footer { grid-template: 'status shot rack power' / minmax(8rem, 1fr) var(--shot-width) auto minmax(16rem, 1fr); }
@@ -93,7 +140,7 @@
   font-size: .78rem;
   font-weight: 700;
 }
-.compact-tools button:hover, #compact-power > button:hover, .compact-panel header button:hover { border-color: var(--gold); }
+.compact-tools button:hover, #compact-power > button:hover, #compact-power > button[aria-expanded=true], .compact-panel header button:hover { border-color: var(--gold); }
 .compact-panel {
   inline-size: min(28rem, calc(100% - 1.5rem));
   max-block-size: calc(100% - 1.5rem);
@@ -142,8 +189,9 @@
 }
 .aim-arrow:hover:not(:disabled) { background: #393f33; border-color: var(--gold); }
 #place-arrows { display: flex; justify-content: center; gap: .5rem; margin-block-start: .5rem; }
-.aim-feedback { min-block-size: 1.15rem; margin-block-start: .25rem; text-align: center; }
-#fine-aim { color: var(--gold); font-size: .75rem; font-variant-numeric: tabular-nums; }
+/* Reserve the same line box even when the output is hidden during a shot. */
+.aim-feedback { display: grid; place-items: center; min-block-size: 1.15rem; margin-block-start: .25rem; font-size: .75rem; line-height: 1.25; text-align: center; }
+#fine-aim { color: var(--gold); font-variant-numeric: tabular-nums; }
 .shot-action .hint { min-block-size: 0; }
 .rack-button { grid-area: rack; justify-self: end; display: inline-flex; align-items: center; gap: 6px; min-block-size: 44px; padding-inline: 12px; white-space: nowrap; border: 1px solid #93774e; border-radius: 7px; background: #373026; color: #ffdf9f; font-size: .82rem; font-weight: 700; }
 .rack-button:hover:not(:disabled) { background: #4a3d2c; border-color: var(--gold); }
