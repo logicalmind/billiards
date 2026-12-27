@@ -641,10 +641,17 @@ test('shows cue ricochet and all-ball collision overlays independently', async (
   await expect(ricochet).not.toBeChecked();
 });
 
-test('after a shot, aims at the center of the nearest ball still on the table', async ({ page }) => {
+test('fine aim adjusts the preview and shot after auto-aiming at the nearest ball', async ({ page }) => {
   await page.evaluate(async () => {
-    const url = '/src/rules/match.ts';
+    const url = '/src/rules/match.ts', sceneUrl = '/src/render/table-scene.ts';
     const { Match }: typeof import('../../src/rules/match') = await import(url);
+    const { TableScene }: typeof import('../../src/render/table-scene') = await import(sceneUrl);
+    const render = TableScene.prototype.render;
+    TableScene.prototype.render = function (...args) {
+      const angle = args[4]?.angle;
+      if (angle !== undefined) this.canvas.dataset.previewAngle = String(angle);
+      render.apply(this, args);
+    };
     const release = Match.prototype.release;
     let shots = 0;
     Match.prototype.release = function (shot) {
@@ -662,11 +669,28 @@ test('after a shot, aims at the center of the nearest ball still on the table', 
     };
   });
   const shoot = page.getByRole('button', { name: 'Take shot' });
+  const right = page.getByRole('button', { name: 'Aim right' });
+  const left = page.getByRole('button', { name: 'Aim left' });
+  const feedback = page.locator('#fine-aim'), canvas = page.locator('#stage canvas');
+  await right.click();
+  await expect(feedback).toHaveText('Fine aim: +0.025°');
   await shoot.click();
   await expect(page.getByRole('list', { name: 'Balls sunk' }).locator('.pocket-ball')).toHaveText('1');
+  const auto = Math.atan2(-.15, .2), step = .025 * Math.PI / 180;
+  const previewAngle = async () => Number(await canvas.getAttribute('data-preview-angle'));
+  await expect(feedback).toHaveText('Fine aim: 0.000°');
+  await expect.poll(previewAngle).toBeCloseTo(auto, 6);
+  await left.click();
+  await expect(feedback).toHaveText('Fine aim: -0.025°');
+  await expect.poll(previewAngle).toBeCloseTo(auto - step, 6);
+  await right.click();
+  await expect(feedback).toHaveText('Fine aim: 0.000°');
+  await right.click();
+  await expect(feedback).toHaveText('Fine aim: +0.025°');
+  await expect.poll(previewAngle).toBeCloseTo(auto + step, 6);
   await shoot.click();
   await expect.poll(async () => Number(await page.locator('#stage').getAttribute('data-released-angle')))
-    .toBeCloseTo(Math.atan2(-.15, .2), 6);
+    .toBeCloseTo(auto + step, 6);
 });
 
 test('fine aim nudges in hundredths of a degree', async ({ page }) => {
@@ -740,7 +764,9 @@ test('supports keyboard aim, sliders and placement without pointer input', async
   await page.locator('[data-mode=nine]').press('Enter');
   await page.getByRole('button', { name: 'Move cue ball up' }).press('Enter');
   await page.getByRole('button', { name: 'Place cue ball' }).press('Enter');
+  await expect(page.locator('#fine-aim')).toHaveText('Fine aim: 0.000°');
   await page.getByRole('button', { name: 'Aim right' }).press('Enter');
+  await expect(page.locator('#fine-aim')).toHaveText('Fine aim: +0.025°');
   await page.getByLabel('Side spin').press('ArrowRight');
   await expect(page.getByLabel('Side spin')).toHaveAttribute('aria-valuetext', '1% right');
   await page.getByLabel('Follow / draw').press('ArrowLeft');

@@ -31,6 +31,7 @@ ${ballStyleIds.map(id => `<option value="${id}">${ballStyles[id].name}</option>`
 <button id="shoot" class="shoot" type="button"><span>Take shot</span><span aria-hidden="true">↗</span></button>
 <button type="button" class="aim-arrow" id="right" aria-label="Aim right">→</button>
 </div><div id="place-arrows" hidden><button type="button" class="aim-arrow" id="up" aria-label="Move cue ball up">↑</button><button type="button" class="aim-arrow" id="down" aria-label="Move cue ball down">↓</button></div>
+<div class="aim-feedback"><output id="fine-aim" for="left right" hidden>Fine aim: <span>0.000°</span></output></div>
 <p class="hint" id="hint">Click, tap, or drag on the table to aim.</p></div>
 <button id="rack" class="rack-button" type="button"><span aria-hidden="true">↻</span> New rack</button></footer>
 <div class="scoreboard">
@@ -87,7 +88,19 @@ function matchName(game: Match) {
   return modes[game.mode];
 }
 let match = new Match('free', 13), seed = 13;
-let angle = 0, offset = vec(), placement = match.suggest()!, beforeDrag = placement, beforeAim = 0;
+let aim = { base: 0, steps: 0 }, beforeAim = { ...aim };
+let offset = vec(), placement = match.suggest()!, beforeDrag = placement;
+const FINE_AIM_DEGREES = .025;
+const fineAim = el<HTMLOutputElement>('fine-aim'), fineAimValue = fineAim.querySelector('span')!;
+function aimAngle() { return aim.base + aim.steps * FINE_AIM_DEGREES * Math.PI / 180; }
+function syncFineAim() {
+  const visible = match.phase === 'aim' && !!scene;
+  fineAim.hidden = !visible;
+  if (!visible) return;
+  const degrees = aim.steps * FINE_AIM_DEGREES;
+  setText(fineAimValue, `${degrees > 0 ? '+' : ''}${degrees.toFixed(3)}°`);
+}
+function resetFineAim(base: number) { aim = { base, steps: 0 }; syncFineAim(); }
 let scene: TableScene | undefined;
 const stage = el('stage'), styleSelect = el<HTMLSelectElement>('table-style'), tableLabel = el('table-label');
 const ballSelect = el<HTMLSelectElement>('ball-style'), ballLabel = el('ball-label'), pocketList = el('pocket-list');
@@ -166,6 +179,7 @@ function sync() {
   for (const id of ['left','right','up','down']) button(id).disabled = !scene || !(aim || place);
   button('left').ariaLabel = place ? 'Move cue ball left' : 'Aim left'; button('right').ariaLabel = place ? 'Move cue ball right' : 'Aim right';
   el('place-arrows').hidden = !place;
+  syncFineAim();
 }
 const bestScoreKey = (game: Match) => `bestScore.${game.mode}${game.format === 'versus' ? '' : `.${game.format}`}`;
 const bestScores = new Map<string, number>();
@@ -253,7 +267,7 @@ function restart(mode: Mode) {
   }
   match = new Match(mode, ++seed, formats[mode]); previous = new Map(match.sim.balls.map(b => [b.id, b.p]));
   newBestThisRack = false;
-  clock.reset(); pending = undefined; angle = 0; placement = match.suggest()!; spin.reset(); sync(); syncPocketHistory(); syncScoreboard();
+  clock.reset(); pending = undefined; resetFineAim(0); placement = match.suggest()!; spin.reset(); sync(); syncPocketHistory(); syncScoreboard();
 }
 for (const b of modeButtons) b.onclick = () => { if (b.dataset.mode !== match.mode) restart(b.dataset.mode as Mode); };
 formatSelect.onchange = () => {
@@ -322,21 +336,20 @@ soundToggle.addEventListener('change', () => {
   else sounds.updateSpin(0);
   savePreference('soundEffects', String(sounds.enabled));
 });
-const currentShot = (): Shot => ({ angle, offset, power: power.valueAsNumber / 100 });
+const currentShot = (): Shot => ({ angle: aimAngle(), offset, power: power.valueAsNumber / 100 });
 shoot.onclick = () => {
   if (!scene) return;
   if (match.phase === 'place') {
     if (match.place(placement)) {
       previous.set(0, match.cue.p);
-      angle = autoAim(match, angle);
+      resetFineAim(autoAim(match, aimAngle()));
       sync();
     }
   } else if (match.prepare()) { sounds.unlock(); pending = currentShot(); strokeTime = 0; sync(); }
 };
-const FINE_AIM_STEP = .025 * Math.PI / 180;
 function nudge(dx: number, dy = 0) {
   if (match.phase === 'place') { placement = boundPlacement(add(placement, vec(dx * .012, dy * .012))); sync(); }
-  else if (match.phase === 'aim') angle += dx * FINE_AIM_STEP;
+  else if (match.phase === 'aim') { aim.steps += dx; syncFineAim(); }
 }
 button('left').onclick = () => nudge(-1); button('right').onclick = () => nudge(1);
 button('up').onclick = () => nudge(0, -1); button('down').onclick = () => nudge(0, 1);
@@ -363,16 +376,19 @@ if (scene) {
   window.addEventListener('blur', () => { crosshair = undefined; });
   dragSurface(canvas, (x,y) => {
     const point = scene!.world(x,y);
-    if (match.phase === 'aim') angle = aimAt(match.cue.p, point, angle);
+    if (match.phase === 'aim') {
+      const base = aimAt(match.cue.p, point);
+      if (base !== undefined) resetFineAim(base);
+    }
     if (match.phase === 'place') { placement = boundPlacement(point); sync(); }
-  }, { enabled: () => match.phase === 'place' || match.phase === 'aim', start: () => { beforeDrag = placement; beforeAim = angle; }, cancel: () => { placement = beforeDrag; angle = beforeAim; sync(); } });
+  }, { enabled: () => match.phase === 'place' || match.phase === 'aim', start: () => { beforeDrag = placement; beforeAim = { ...aim }; }, cancel: () => { placement = beforeDrag; aim = beforeAim; sync(); } });
 }
 stopSpin.addEventListener('click', () => { if (match.skipSpin()) shotEnded(); });
 function shotEnded() {
   const moveFocus = document.activeElement === stopSpin;
   sounds.updateSpin(0);
   if (match.phase === 'place') placement = match.suggest() ?? vec();
-  else if (match.phase === 'aim') angle = autoAim(match, angle);
+  else if (match.phase === 'aim') resetFineAim(autoAim(match, aimAngle()));
   sync(); syncPocketHistory();
   const { players, rack, bestScore, comparison } = syncScoreboard();
   if (match.phase === 'over') {

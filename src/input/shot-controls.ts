@@ -19,8 +19,9 @@ export function dragSurface(el: HTMLElement, onPoint: (x: number, y: number) => 
   const cancel = (e: PointerEvent) => { if (e.pointerId === active) { active = undefined; opts.cancel?.(); } };
   el.addEventListener('pointercancel', cancel); el.addEventListener('lostpointercapture', cancel);
 }
-export function aimAt(from: V2, to: V2, fallback: number) {
-  const d = sub(to, from); return Math.hypot(d.x, d.y) > R * .45 ? Math.atan2(d.y, d.x) : fallback;
+export function aimAt(from: V2, to: V2) {
+  const d = sub(to, from);
+  return Math.hypot(d.x, d.y) > R * .45 ? Math.atan2(d.y, d.x) : undefined;
 }
 export function autoAim(match: Match, fallback: number) {
   const eligible = match.mode === 'nine' || (match.mode === 'eight' && (match.groups[match.player] || match.format === 'clearance'))
