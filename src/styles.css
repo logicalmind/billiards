@@ -60,6 +60,7 @@
 [data-full-width] .table-panel > :not(.table-stage) { flex: none; }
 [data-full-width] .table-stage { aspect-ratio: 1.84; min-block-size: 4rem; }
 [data-full-width] .table-stage canvas { position: absolute; inset: 0; }
+.table-stage[data-phase] canvas[data-panning] { cursor: grabbing; }
 [data-full-width] .table-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

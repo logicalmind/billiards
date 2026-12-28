@@ -77,7 +77,7 @@ ${[['settings-panel', 'Settings'], ['history-panel', 'Rack history']].map(([id, 
 <div class="victory-recap"><h2 id="recap-title">Balls sunk &amp; points</h2><p id="recap-players" hidden></p>
 <p class="pocket-empty" id="recap-empty">No object balls were pocketed.</p><ol class="pocket-runs" id="recap-list" role="list" aria-labelledby="recap-title" hidden></ol></div>
 </dialog>
-<footer class="site-footer"><button id="rack" class="rack-button" type="button"><span aria-hidden="true">↻</span> New rack</button><details><summary>How to play</summary><div class="help"><p><strong>Aim</strong> by clicking, tapping, or dragging on the table, or use the fine-aim buttons. Your aim stays put when you move to the shot controls. Scroll over the table to zoom, or select Reset view to return to the whole table. Set Power and choose a tip position for sidespin, follow, or draw. Then take the shot.</p><p><strong>8-ball:</strong> The break leaves groups open. The first group ball pocketed on a legal shot assigns groups. Clear your group before pocketing the 8. The break 8 is respotted. No called pockets.</p><p><strong>9-ball:</strong> Hit the lowest ball first. A legal 9 wins. No push-outs or three-foul loss.</p><p><strong>Solo challenges:</strong> In 8-Ball, clear one group or all 14 balls before sinking the 8, depending on the format. Solo 9-Ball uses the same lowest-ball-first rule as two-player 9-Ball. A foul ends the solo run; a legal miss only ends the streak.</p><p><strong>Match fouls:</strong> Scratches, wrong first contact, and no pocket or rail after contact give the other player ball-in-hand in two-player games. A dry break needs four distinct object balls to reach a rail.</p><p><strong>Free play:</strong> Practice solo without fouls. After a scratch, place the cue ball anywhere legal.</p></div></details></footer>`;
+<footer class="site-footer"><button id="rack" class="rack-button" type="button"><span aria-hidden="true">↻</span> New rack</button><details><summary>How to play</summary><div class="help"><p><strong>Aim</strong> by clicking, tapping, or dragging on the table, or use the fine-aim buttons. Your aim stays put when you move to the shot controls. Scroll over the table to zoom. While zoomed in, hold the right mouse button and drag to move around. Select Reset view to return to the whole table. Set Power and choose a tip position for sidespin, follow, or draw. Then take the shot.</p><p><strong>8-ball:</strong> The break leaves groups open. The first group ball pocketed on a legal shot assigns groups. Clear your group before pocketing the 8. The break 8 is respotted. No called pockets.</p><p><strong>9-ball:</strong> Hit the lowest ball first. A legal 9 wins. No push-outs or three-foul loss.</p><p><strong>Solo challenges:</strong> In 8-Ball, clear one group or all 14 balls before sinking the 8, depending on the format. Solo 9-Ball uses the same lowest-ball-first rule as two-player 9-Ball. A foul ends the solo run; a legal miss only ends the streak.</p><p><strong>Match fouls:</strong> Scratches, wrong first contact, and no pocket or rail after contact give the other player ball-in-hand in two-player games. A dry break needs four distinct object balls to reach a rail.</p><p><strong>Free play:</strong> Practice solo without fouls. After a scratch, place the cue ball anywhere legal.</p></div></details></footer>`;
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => el<HTMLInputElement>(id);
 const button = (id: string) => el<HTMLButtonElement>(id);
@@ -416,6 +416,32 @@ if (scene) {
     const pixels = deltaY * (units === WheelEvent.DOM_DELTA_LINE ? 16 : units === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1);
     if (table.wheelZoom(e.clientX, e.clientY, pixels)) e.preventDefault();
   }, { passive: false });
+  let pan: { id: number; x: number; y: number } | undefined;
+  const endPan = () => {
+    if (!pan) return;
+    const { id } = pan;
+    pan = undefined;
+    canvas.removeAttribute('data-panning');
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  };
+  canvas.addEventListener('contextmenu', e => { if (e.button === 2) e.preventDefault(); });
+  canvas.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 2 || e.buttons !== 2 || !table.isZoomed) return;
+    pan = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.setAttribute('data-panning', '');
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (pan?.id !== e.pointerId) return;
+    // Releasing the right button while another button is held may not fire pointerup.
+    if (!(e.buttons & 2)) { endPan(); return; }
+    table.panBy(e.clientX - pan.x, e.clientY - pan.y);
+    pan.x = e.clientX; pan.y = e.clientY;
+  });
+  const stopPan = (e: PointerEvent) => { if (pan?.id === e.pointerId) endPan(); };
+  canvas.addEventListener('pointerup', stopPan);
+  canvas.addEventListener('pointercancel', stopPan);
+  canvas.addEventListener('lostpointercapture', stopPan);
   const trackCrosshair = (e: PointerEvent) => {
     if (e.isPrimary) crosshair = { x: e.clientX, y: e.clientY };
   };
@@ -426,7 +452,7 @@ if (scene) {
   canvas.addEventListener('pointerleave', clearCrosshair);
   canvas.addEventListener('pointercancel', clearCrosshair);
   canvas.addEventListener('pointerup', e => { if (e.pointerType === 'touch') clearCrosshair(e); });
-  window.addEventListener('blur', () => { crosshair = undefined; });
+  window.addEventListener('blur', () => { endPan(); crosshair = undefined; });
   dragSurface(canvas, (x,y) => {
     const point = scene!.world(x,y);
     if (match.phase === 'aim') {

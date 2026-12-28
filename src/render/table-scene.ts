@@ -332,6 +332,18 @@ export class TableScene {
     this.updateView();
     return true;
   }
+  get isZoomed() { return this.zoom > 1; }
+  panBy(dx: number, dy: number) {
+    if (!this.isZoomed || (!dx && !dy)) return;
+    const { width, height } = this.canvas.getBoundingClientRect();
+    if (!width || !height) return;
+    // Move the camera opposite the drag so the table follows the pointer.
+    this.viewCenter = sub(this.viewCenter, vec(
+      dx * (this.camera.right - this.camera.left) / width,
+      dy * (this.camera.top - this.camera.bottom) / height,
+    ));
+    this.updateView();
+  }
   resetZoom() {
     if (this.zoom === 1) return;
     this.zoom = 1;

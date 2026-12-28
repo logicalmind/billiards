@@ -897,7 +897,7 @@ test('fine aim nudges in hundredths of a degree', async ({ page }) => {
   await expect.poll(async () => Number(await stage.getAttribute('data-released-angle'))).toBeCloseTo(.025, 6);
 });
 
-test('wheel zoom anchors to the cursor and persists through cue impact until reset', async ({ page }, info) => {
+test('wheel zoom and right-drag pan preserve aim and persist through cue impact until reset', async ({ page }, info) => {
   test.skip(info.project.name.startsWith('touch'), 'Physical mouse-wheel interaction');
   const canvas = page.locator('#stage canvas');
   await canvas.scrollIntoViewIfNeeded();
@@ -909,7 +909,8 @@ test('wheel zoom anchors to the cursor and persists through cue impact until res
       const rect = this.canvas.getBoundingClientRect();
       const point = this.world(Math.round(rect.left + rect.width * .68), Math.round(rect.top + rect.height * .4));
       const width = this.world(rect.right, rect.top).x - this.world(rect.left, rect.top).x;
-      const view = JSON.stringify({ ...point, width, angle: args[4]?.angle });
+      const height = this.world(rect.left, rect.bottom).y - this.world(rect.left, rect.top).y;
+      const view = JSON.stringify({ ...point, width, height, angle: args[4]?.angle });
       this.canvas.dataset.testView = view;
       const phase = this.canvas.parentElement?.dataset.phase;
       if (phase === 'stroke') this.canvas.dataset.testStrokeView ??= view;
@@ -918,7 +919,7 @@ test('wheel zoom anchors to the cursor and persists through cue impact until res
     };
   });
   const readView = async () => JSON.parse((await canvas.getAttribute('data-test-view')) ?? '{}') as {
-    x: number; y: number; width: number; angle: number;
+    x: number; y: number; width: number; height: number; angle: number;
   };
   await expect(canvas).toHaveAttribute('data-test-view', /width/);
   const full = await readView(), box = (await canvas.boundingBox())!;
@@ -932,8 +933,30 @@ test('wheel zoom anchors to the cursor and persists through cue impact until res
   await page.mouse.wheel(0, 900);
   await expect.poll(readView).toEqual(full);
 
+  const x = Math.round(box.x + box.width * .68), y = Math.round(box.y + box.height * .4);
+  const dx = 42, dy = -24;
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(x + dx, y + dy);
+  await page.mouse.up({ button: 'right' });
+  expect(await readView()).toEqual(full);
+
+  await canvas.evaluate(node => {
+    node.addEventListener('contextmenu', e => { node.setAttribute('data-menu-suppressed', String(e.defaultPrevented)); });
+  });
+  await page.mouse.move(x, y);
   await page.mouse.wheel(0, -900);
   await expect.poll(async () => (await readView()).width).toBeCloseTo(full.width / 3, 5);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(x + dx, y + dy, { steps: 3 });
+  await expect.poll(async () => (await readView()).x).toBeCloseTo(zoomed.x - dx * zoomed.width / box.width, 5);
+  const panned = await readView();
+  expect(panned.y).toBeCloseTo(zoomed.y - dy * zoomed.height / box.height, 5);
+  expect(panned.width).toBeCloseTo(zoomed.width, 5);
+  expect(panned.angle).toBe(full.angle);
+  await page.mouse.up({ button: 'right' });
+  await expect(canvas).toHaveAttribute('data-menu-suppressed', 'true');
+  await expect(canvas).not.toHaveAttribute('data-panning');
+  await page.mouse.move(x, y);
   await page.getByRole('button', { name: 'Take shot' }).press('Enter');
   await expect(canvas).toHaveAttribute('data-test-stroke-view', /width/);
   await expect(canvas).toHaveAttribute('data-test-moving-view', /width/);
@@ -941,12 +964,12 @@ test('wheel zoom anchors to the cursor and persists through cue impact until res
   const moving = JSON.parse((await canvas.getAttribute('data-test-moving-view'))!);
   expect(stroke.width).toBeCloseTo(full.width / 3, 5);
   expect(moving.width).toBeCloseTo(zoomed.width, 5);
-  expect(moving.x).toBeCloseTo(zoomed.x, 5);
-  expect(moving.y).toBeCloseTo(zoomed.y, 5);
+  expect(moving.x).toBeCloseTo(panned.x, 5);
+  expect(moving.y).toBeCloseTo(panned.y, 5);
   await page.getByRole('button', { name: 'Reset view' }).click();
   await expect.poll(async () => (await readView()).width).toBeCloseTo(full.width, 5);
   await expect.poll(async () => (await readView()).x).toBeCloseTo(full.x, 5);
-  expect(moving.y).toBeCloseTo(full.y, 5);
+  expect((await readView()).y).toBeCloseTo(full.y, 5);
 });
 
 test('supports keyboard aim, sliders and placement without pointer input', async ({ page }) => {
